@@ -293,6 +293,7 @@ class MatchSession:
         get_scraper: Callable[[Any, Any], Any],
         make_request: Callable,
         fetch_memo=None,
+        language: str = "en",
         parallelism: int = 6,
         deadline_s: float = 240.0,
         on_status: Optional[Callable[[str], None]] = None,
@@ -301,6 +302,7 @@ class MatchSession:
         self.get_scraper = get_scraper
         self.make_request = make_request
         self.fetch_memo = fetch_memo
+        self.language = language
         self.parallelism = max(1, int(parallelism))
         self.deadline_s = float(deadline_s)
         self.on_status = on_status
@@ -358,6 +360,7 @@ class MatchSession:
         self._tasks.put((cand_rank, kind, ordinal, self._seq, payload))
 
     def _worker(self) -> None:
+        from .cf_pass import no_quiet_pass
         from .crawlee_utils import interactive_solving
         while True:
             try:
@@ -390,7 +393,7 @@ class MatchSession:
                 # Never open a browser for a series the user has not picked;
                 # entered per task because worker threads start with an empty
                 # context (memory contextvar-worker-thread-trap).
-                with interactive_solving(False):
+                with interactive_solving(False), no_quiet_pass():
                     result = self._run_list(src) if kind == 0 else self._run_window(*payload)
             except Exception as exc:  # a task must never kill its worker
                 result = ("error", repr(exc))
@@ -413,10 +416,10 @@ class MatchSession:
         try:
             scraper = self._scraper(src)
             if self.fetch_memo is not None:
-                chapters = self.fetch_memo.get_chapters(src.handler, src.url, "en", scraper, self.make_request)
+                chapters = self.fetch_memo.get_chapters(src.handler, src.url, self.language, scraper, self.make_request)
             else:
                 ctx = src.handler.fetch_comic_context(src.url, scraper, self.make_request)
-                chapters = src.handler.get_chapters(ctx, scraper, "en", self.make_request) if ctx is not None else []
+                chapters = src.handler.get_chapters(ctx, scraper, self.language, self.make_request) if ctx is not None else []
         except (_PROBE_TIMEOUT_EXCEPTIONS, SiteBusyError):
             # SiteBusyError: this machine (a held browser profile), not the
             # site, failed the call - no verdict about the site

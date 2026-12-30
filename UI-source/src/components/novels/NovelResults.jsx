@@ -1,0 +1,114 @@
+// ============================================================
+// The novels of a search (SearchTab): one row per story, its sites side by side, as the
+// comics' candidates are. The order is the engine's and stays as it is (novels/search.py
+// _arrange); the rows are lib/novel.js novelRows. Rows whose titles do not fit the search
+// wait in a closed list at the end.
+//
+// props: novels (the payload's hits, not empty), names (the payload's, when a title database
+// knew the series), query, linked (the query is the title of a pasted link), taken
+// (hooks/useTakenOut.js), onOpen(hit), language and searchedAt (the
+// search's, for ChapterCompare), reference (settings.novelReference, for the same)
+// ============================================================
+
+import React, { useId, useMemo, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { Badge, Button } from "@/components/ui/primitives";
+import { cn } from "@/lib/utils";
+import { novelRows, ownTitle, sourcesText, textNote } from "@/lib/novel";
+import { CompareButton, ComparePanel } from "@/components/ChapterCompare";
+import { referenceOf } from "@/lib/compareStore";
+import NamesCredit from "@/components/NamesCredit";
+import NovelCard from "./NovelCard";
+
+export default function NovelResults({ novels, names, query, linked, taken, onOpen, language, searchedAt, reference }) {
+  const { main, loose } = useMemo(() => novelRows(novels, (h) => taken.isOut("novel", h)), [novels, taken.entries, query]);
+  const change = {
+    // The engine's "removed" is of the search; what was put back since counts from the next.
+    isOut: (h) => taken.isOut("novel", h),
+    onTakeOut: (h) => taken.takeOut("novel", h),
+    onPutBack: taken.putBack,
+  };
+  const compare = { language, searchedAt, reference: referenceOf(reference) };
+  const labels = useMemo(() => Object.fromEntries(novels.map((h) => [h.site, h.label || h.site])), [novels]);
+  // Kept when the same search sends its novels again; another search unmounts this.
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <section className="space-y-4 animate-slide-up" aria-label="Novels">
+      <div className="break-words">
+        <span className="text-sm font-semibold">{main.length ? `${main.length} novel${main.length === 1 ? "" : "s"}` : "No close match"}</span>
+        <span className="ml-2 text-xs text-muted-foreground">{`for "${query}"${linked ? " · from your link" : ""}`}</span>
+      </div>
+      <Rows rows={main} labels={labels} onOpen={onOpen} compare={compare} {...change} />
+      {loose.length > 0 && (
+        <div className="space-y-4">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="-ml-2 gap-1.5 px-2 text-xs text-muted-foreground"
+            aria-expanded={open}
+            aria-controls={id}
+            onClick={() => setOpen(!open)}
+          >
+            <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", !open && "-rotate-90")} />
+            Looser matches ({loose.length})
+          </Button>
+          <div id={id} hidden={!open}>{open && <Rows rows={loose} labels={labels} onOpen={onOpen} compare={compare} {...change} />}</div>
+        </div>
+      )}
+      <NamesCredit names={names} />
+    </section>
+  );
+}
+
+const LANES = { ln: "Light novel", wn: "Web novel" };
+
+function Rows({ rows, labels, onOpen, compare, isOut, onTakeOut, onPutBack }) {
+  return (
+    <div className="space-y-6">
+      {rows.map((r, i) => {
+        const first = (key) => r.hits.find((h) => (Array.isArray(h[key]) ? h[key].length : h[key]))?.[key];
+        const facts = [sourcesText(r.hits), first("authors")?.join(", "), first("year")].filter(Boolean).join(" · ");
+        const compared = {
+          kind: "novel", title: r.title, language: compare.language || "en", reference: compare.reference,
+          sources: r.hits.map((h) => ({ site: h.site, url: h.url, label: h.label || h.site, title: h.title, lane: h.lane || "" })),
+        };
+        const back = r.hits[0].removed && !isOut(r.hits[0]);
+        return (
+          <article key={`${r.hits[0].site} ${r.hits[0].url} ${i}`} className="space-y-2" aria-label={r.title}>
+            <div>
+              <h3 className="line-clamp-2 break-words text-sm font-semibold leading-snug" title={r.title}>{r.title}</h3>
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+                <span className="min-w-0 break-words">{facts}</span>
+                {r.light && <Badge variant="token-info" className="text-[10px]" title={r.whole ? "The site lists whole volumes; each becomes a book of its own" : "The site lists chapters by volume; each volume becomes a book that grows"}>Light novel</Badge>}
+                {r.hits[0].unclear && <Badge variant="secondary" className="text-[10px]" title="Several series have this name, and nothing here says which one this is">Same name, series unclear</Badge>}
+                {r.hits[0].removed && <Badge variant="secondary" className="text-[10px]">{back ? "Back in its series from the next search" : "Taken out by you"}</Badge>}
+                <CompareButton row={compared} searchedAt={compare.searchedAt} />
+              </p>
+            </div>
+            <div className="-mx-1 flex snap-x scroll-px-1 gap-2.5 overflow-x-auto px-1 pb-2">
+              {/* A site can send one entry twice: the place makes the key unique. */}
+              {r.hits.map((h, n) => (
+                <div key={`${h.site} ${h.url} ${n}`} className="shrink-0 snap-start">
+                  <NovelCard
+                    hit={h}
+                    suggested={!!h.suggested && r.hits.length > 1}
+                    otherCovers={r.hits.filter((x) => x !== h).map((x) => x.cover)}
+                    text={textNote(h.textcheck, (s) => labels[s] || s)}
+                    lane={r.mixed ? LANES[h.lane] : undefined}
+                    ownTitle={ownTitle(h, r.title)}
+                    onOpen={onOpen}
+                    onTakeOut={r.hits.length > 1 && !h.pasted ? onTakeOut : undefined}
+                    onPutBack={h.removed && !back ? onPutBack : undefined}
+                  />
+                </div>
+              ))}
+            </div>
+            <ComparePanel row={compared} searchedAt={compare.searchedAt} />
+          </article>
+        );
+      })}
+    </div>
+  );
+}

@@ -13,12 +13,13 @@
 // sources per candidate. ~160px wide.
 // ============================================================
 
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { Button, Badge } from "@/components/ui/primitives";
-import { Download, Image as ImageIcon, AlertTriangle, Clock } from "lucide-react";
+import { Download, Image as ImageIcon, AlertTriangle, Clock, Undo2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { buildPrefetchedAlts } from "@/lib/prefetchedAlts";
 import { editionNote, measuredRating, measuredTitle, qualityStatus, sameNote } from "@/lib/qualityDisplay";
+import { useCover } from "@/hooks/useCover";
 
 // Map a 0..1 quality score to one of 4 visual tiers. Returns Tailwind
 // classes that match the existing primitives' destructive/warning/
@@ -55,22 +56,18 @@ export default function SearchSourceCard({
   source,           // SourceEntry from JSON (site, url, cover, scores, etc.)
   officialPublisher, // string | null — non-null if any chapter via this site is is_official=true
   multiSourceUsed,   // bool — adds --multi-source to the queued download by default
-  fallbackCover,     // string | null — sibling candidate cover when this source's cover is blocked
+  otherCovers,       // the sibling sources' covers, for when this source's cover is blocked (useCover)
   candidate,         // full SeriesCandidate this source belongs to — needed to
                      // bundle sibling sources into the prefetched-alts payload
                      // so aio-dl.py can skip its own cross-site search. Optional
                      // for back-compat (older callers that don't pass it just
                      // skip the prefetch path and trigger a re-search like before).
   onQueue,           // (url, opts) => void — pushes to dl.queueDownload
+  onTakeOut,         // (source) => void — "Not this series"; absent where it means nothing
+  onPutBack,         // (source) => void — its undoing
   index,             // for staggered slide-up animation delay
 }) {
-  const [imgErr, setImgErr] = useState(false);
-  const [fallbackImgErr, setFallbackImgErr] = useState(false);
-
-  useEffect(() => {
-    setImgErr(false);
-    setFallbackImgErr(false);
-  }, [source.cover, fallbackCover]);
+  const cover = useCover(source.cover, otherCovers);
 
   // quality_basis: search_orchestrator._quality_basis (match_session.rate_sources
   // decides it; "seed" = not probed). img_quality_metadata:
@@ -83,6 +80,11 @@ export default function SearchSourceCard({
   const tier = qualityTier(final);
   const status = qualityStatus(basis, m?.reason);
   const same = sameNote(m);
+  // A row that a title database made (candidate.work) holds sites under different names. Pages that
+  // match no other source's are then the sign that this name led to another series; a rating group
+  // of one says it (sites/match_session.py "unmatched").
+  const otherName = !!candidate?.work && !!source.title && source.title !== candidate.canonical_title;
+  const doubtful = !!candidate?.work && basis === "unmatched";
   const edition = editionNote(source.edition ?? m?.edition, m?.colored);
   const fetches =
     m?.samples_attempted
@@ -97,8 +99,7 @@ export default function SearchSourceCard({
   // metadata claim. MangaDex's verified count excludes publisher link-outs
   // (sites/mangadex.py, grep includeExternalUrl), so Goblin Slayer reads 0,
   // not the 203 rows it lists. Same rule as Device Sync's Find sources
-  // (electron/sync/find-sources.js, grep actual_chapter_count) and Android
-  // (SearchModels.kt chapterCount).
+  // (electron/sync/find-sources.js, grep actual_chapter_count).
   const chapterCount = source.actual_chapter_count ?? source.chapter_count_hint ?? null;
   const chapterCountTitle =
     source.actual_chapter_count != null &&
@@ -106,9 +107,6 @@ export default function SearchSourceCard({
     source.actual_chapter_count !== source.chapter_count_hint
       ? `${source.actual_chapter_count} downloadable · the site's info claims ${source.chapter_count_hint}`
       : undefined;
-  const displayCover = source.cover && !imgErr
-    ? source.cover
-    : (fallbackCover && !fallbackImgErr ? fallbackCover : null);
 
   const handleDownload = () => {
     // Phase B / Fix B (2026-05-07): when we have the parent candidate's other
@@ -117,7 +115,7 @@ export default function SearchSourceCard({
     // Keeping it available lets the user enable fallback from the popup
     // without forcing aio-dl.py to re-search the entire site list.
     const args = {
-      // KEY MUST MATCH downloader.js:buildCliArgs's `multiSource` boolMap
+      // KEY MUST MATCH aio_core/argv.py's `multiSource` _BOOL_FLAGS
       // entry (camelCase). Earlier draft used snake_case `multi_source`
       // which silently dropped the flag — search-driven multi-source
       // downloads behaved identically to single-source.
@@ -126,10 +124,11 @@ export default function SearchSourceCard({
 
     // The candidate's other sites, primary stripped, in the search's rank
     // order. Shared with Device Sync's Find sources (lib/prefetchedAlts.js).
-    // downloader.js intercepts `prefetchedAlts`, writes it to a JSON file
-    // under ~/.aio-dl/cache/, and replaces it with `multiSourcePrefetched`
-    // (a path) which buildCliArgs's flagMap turns into the CLI arg.
-    const alts = buildPrefetchedAlts(candidate?.sources, source, candidate?.canonical_title, candidate?.canonical_year);
+    // The app core (aio_core/downloads.py _build) intercepts `prefetchedAlts`,
+    // writes it to a JSON file under ~/.aio-dl/cache/, and replaces it with
+    // `multiSourcePrefetched` (a path) which aio_core/argv.py's _VALUED_FLAGS
+    // turns into the CLI arg.
+    const alts = buildPrefetchedAlts(candidate?.sources, source, candidate?.canonical_title, candidate?.canonical_year, candidate?.work);
     if (alts) args.prefetchedAlts = alts;
 
     onQueue?.(source.url, args, { source, candidate });
@@ -146,18 +145,11 @@ export default function SearchSourceCard({
     >
       {/* Cover — 3:4 aspect ratio matches typical manga cover proportions */}
       <div className="relative aspect-[3/4] bg-muted overflow-hidden">
-        {displayCover ? (
+        {cover.src ? (
           <img
-            src={displayCover}
+            {...cover}
             alt={source.title || source.site}
             loading="lazy"
-            onError={() => {
-              if (source.cover && displayCover === source.cover) {
-                setImgErr(true);
-              } else {
-                setFallbackImgErr(true);
-              }
-            }}
             className="w-full h-full object-cover"
           />
         ) : (
@@ -181,11 +173,18 @@ export default function SearchSourceCard({
         {/* Official-publisher badge — top-left when this site has any
             licensed chapters per winner_chapter_map. Gold-tinted via
             warning variant since success is reserved for "good quality". */}
-        {officialPublisher && (
-          <div className="absolute top-1.5 left-1.5">
-            <Badge variant="warning" className="text-[9px] px-1.5 py-0 leading-tight">
-              ★ {officialPublisher}
-            </Badge>
+        {(officialPublisher || source.pasted) && (
+          <div className="absolute top-1.5 left-1.5 flex flex-col items-start gap-1">
+            {source.pasted && (
+              <Badge variant="default" className="text-[9px] px-1.5 py-0 leading-tight bg-background/90" title="The series page whose link you searched for">
+                Your link
+              </Badge>
+            )}
+            {officialPublisher && (
+              <Badge variant="warning" className="text-[9px] px-1.5 py-0 leading-tight">
+                ★ {officialPublisher}
+              </Badge>
+            )}
           </div>
         )}
 
@@ -271,6 +270,23 @@ export default function SearchSourceCard({
           </span>
         </div>
 
+        {otherName && (
+          <div
+            className="truncate text-[10px] leading-tight text-muted-foreground"
+            title={`On this site: ${source.title}${source.admitted === "database" ? ". Found by another name of the series, not by what you typed" : ""}`}
+          >
+            {source.title}
+          </div>
+        )}
+        {doubtful && (
+          <div
+            className="flex items-start gap-1 text-[10px] leading-tight text-warning"
+            title="None of its sampled pages matched another site's. It can be a different series, a different cut or other chapters. If it is not this series, take it out."
+          >
+            <AlertTriangle className="mt-px h-3 w-3 shrink-0" aria-hidden="true" /> May be another series
+          </div>
+        )}
+
         {/* Same file / same scan note (match_session rate_sources
             same_file / same_scan): which other sites serve this copy. */}
         {same && (
@@ -289,6 +305,18 @@ export default function SearchSourceCard({
           <Download className="w-3 h-3" />
           Download
         </Button>
+        {(onTakeOut || onPutBack) && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-6 w-full gap-1 text-[11px] text-muted-foreground"
+            aria-label={`${onPutBack ? "Put back into its series" : "Not this series"}: ${source.title || source.url} from ${source.site}`}
+            title={onPutBack ? (candidate?.justNow ? "Puts it back into its row" : "Counts from the next search on") : "Takes it out of this row, now and in later searches"}
+            onClick={() => (onPutBack || onTakeOut)(source)}
+          >
+            {onPutBack ? <><Undo2 className="h-3 w-3" /> Put back</> : <><X className="h-3 w-3" /> Not this series</>}
+          </Button>
+        )}
       </div>
     </div>
   );

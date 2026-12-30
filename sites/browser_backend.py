@@ -7,7 +7,7 @@ instances lazily.
 Who reads from it:
   * sites/mangafire_vrf.py  — MangaFire's in-page API reader (goto + evaluate only)
   * sites/playwright_utils.py — fetch_html_playwright (goto + content)
-  * sites/crawlee_utils.py  — get_cf_session (solve_challenge + cookies)
+  * sites/crawlee_utils.py  — get_cf_session (pass_quietly, solve_challenge)
 
 Depends on: nothing at import time. Patchright/Playwright are imported lazily
 inside PatchrightBackend._start, so a process that never touches a
@@ -67,6 +67,10 @@ from typing import Any, Callable, Dict, List, Optional, Protocol, runtime_checka
 # None) must be able to pass a literal null through to the page.
 NOARG = object()
 
+# How long a person has to pass a check shown to them (crawlee_utils.get_cf_session).
+# Minutes, not seconds: in the background they come through a notification.
+CHALLENGE_SOLVE_TIMEOUT_S = 180.0
+
 
 class BrowserUnavailable(RuntimeError):
     """No usable browser backend. Carries the concrete reason (missing binary,
@@ -115,14 +119,22 @@ class BrowserBackend(Protocol):
         """False means "I can navigate, but I can't get past an interactive
         challenge" — the caller then falls back to its own solver rather than
         burning a user interaction on a backend that cannot finish the job.
-        Patchright returns False (zendriver owns CF solving on desktop); a
+        Patchright returns False (sites/cf_pass.py owns CF solving on desktop); a
         WebView backend returns True (it can just show the page to the user)."""
+        ...
+
+    def pass_quietly(self, url: str, *, rejected: str = "") -> Dict[str, Any]:
+        """Past `url`'s check without asking anybody, from any job: the pass the
+        browser holds (unless it is `rejected`, the cf_clearance just refused), or
+        one earned in a page nobody sees. {"outcome": "passed" | "check" |
+        "blocked" | "rate_limited", "cookies": [...], "user_agent": str}; "check" = a person is
+        needed. Raises when the site could not be loaded, or when unsupported."""
         ...
 
     def solve_challenge(
         self, url: str, *, timeout_s: float = 45.0, interactive: bool = True
     ) -> Dict[str, Any]:
-        """Land on `url` past whatever interstitial guards it, then return
+        """Show `url` to the person. Land on `url` past whatever interstitial guards it, then return
         {"cookies": [...], "user_agent": str}. Raises BrowserUnavailable when
         unsupported."""
         ...
@@ -142,8 +154,8 @@ class BrowserBackend(Protocol):
 # Profiles exist because the consumers genuinely want separate browser state:
 # mangafire keeps a persistent profile so its Cloudflare cookies survive across
 # runs, while the CF solver wants a visible window and per-domain cookies. On
-# Android every profile collapses onto the single WebView, which is fine — the
-# WebView backend just ignores the name.
+# Android each profile name gets a WebView of its own (aio_android.py, grep
+# forProfile); only the cookies are shared between them.
 # ---------------------------------------------------------------------------
 
 _FACTORY: Optional[Callable[[str], BrowserBackend]] = None
@@ -155,9 +167,9 @@ def set_backend_factory(factory: Optional[Callable[[str], BrowserBackend]]) -> N
     """Install the process-wide backend factory, replacing any existing one and
     closing already-built instances.
 
-    Android calls this exactly once from aio_android.py before any handler
-    runs. Desktop never calls it — the default Patchright factory below is used
-    when this is None.
+    Android calls this once in each engine process, from aio_android.py before any
+    handler is imported. Desktop never calls it — the default Patchright factory
+    below is used when this is None.
     """
     global _FACTORY
     with _LOCK:
@@ -194,7 +206,7 @@ def custom_backend(profile: str = "default") -> Optional[BrowserBackend]:
 
     This is the function the three consumers actually call, and the reason
     desktop behavior cannot regress: each of them keeps its existing,
-    hard-won Patchright/zendriver code path verbatim and only diverts when
+    hard-won desktop code path verbatim and only diverts when
     somebody has explicitly supplied a browser via set_backend_factory.
 
     Concretely, that preserves things a generic backend would quietly drop —
@@ -216,8 +228,7 @@ def available(profile: str = "default") -> bool:
 
 
 def reset() -> None:
-    """Close and forget every instance. For tests, and for the Android side
-    when the hosting Activity goes away and its WebView dies with it."""
+    """Close and forget every instance. For tests and the atexit hook below."""
     with _LOCK:
         _close_all_locked()
 
@@ -247,6 +258,28 @@ atexit.register(reset)
 # ---------------------------------------------------------------------------
 
 
+def embedder_installed() -> bool:
+    """True when an embedder (Android) installed a backend factory. Cheap: builds
+    nothing. Desktop-only machinery (sites/cf_pass.py) stands down when it is True,
+    because the embedder earns and keeps passes itself."""
+    return _FACTORY is not None
+
+
+def app_data_root() -> str:
+    """The per-user folder every Python-side app file lives in (browser profiles,
+    saved check passes). aio-dl children get no Electron userData path, so this is
+    derived from the OS the same way in every process."""
+    if sys.platform == "win32":
+        root = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    elif sys.platform == "darwin":
+        root = os.path.join(os.path.expanduser("~"), "Library", "Application Support")
+    else:
+        root = os.environ.get("XDG_CACHE_HOME") or os.path.join(
+            os.path.expanduser("~"), ".cache"
+        )
+    return os.path.join(root, "AIO-Webtoon-Downloader")
+
+
 def _profile_dir(profile: str) -> str:
     """App-owned Chromium user-data dir, one per profile name.
 
@@ -259,15 +292,7 @@ def _profile_dir(profile: str) -> str:
     sites/mangafire_vrf.py:_profile_dir, whose per-consumer env overrides still
     win — see PatchrightBackend.__init__.
     """
-    if sys.platform == "win32":
-        root = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-    elif sys.platform == "darwin":
-        root = os.path.join(os.path.expanduser("~"), "Library", "Application Support")
-    else:
-        root = os.environ.get("XDG_CACHE_HOME") or os.path.join(
-            os.path.expanduser("~"), ".cache"
-        )
-    return os.path.join(root, "AIO-Webtoon-Downloader", f"{profile}-profile")
+    return os.path.join(app_data_root(), f"{profile}-profile")
 
 
 class PatchrightBackend:
@@ -454,15 +479,18 @@ class PatchrightBackend:
     @property
     def supports_challenge_solving(self) -> bool:
         # False ON PURPOSE. Patchright can navigate, but it has no interactive
-        # Cloudflare solver — zendriver owns that on desktop and already works
-        # (sites/crawlee_utils.py:_solve_cf_async). Claiming True here would
+        # Cloudflare solver here — sites/cf_pass.py owns that on desktop
+        # (through crawlee_utils.get_cf_session). Claiming True here would
         # route CF solving away from the code that can actually finish it.
         return False
+
+    def pass_quietly(self, url: str, *, rejected: str = "") -> Dict[str, Any]:
+        raise BrowserUnavailable("PatchrightBackend has no quiet pass; desktop uses impit for that")
 
     def solve_challenge(
         self, url: str, *, timeout_s: float = 45.0, interactive: bool = True
     ) -> Dict[str, Any]:
         raise BrowserUnavailable(
             "PatchrightBackend cannot solve interactive challenges; "
-            "sites/crawlee_utils.py falls back to zendriver on desktop"
+            "sites/crawlee_utils.py uses sites/cf_pass.py on desktop"
         )

@@ -26,7 +26,6 @@ MANGATHEMESIA_SITES = [
         "display_name": "KingOfShojo",
         "base_url": "https://kingofshojo.com",
         "domains": ("kingofshojo.com", "www.kingofshojo.com"),
-        "use_zendriver": True,
     },
     {
         "name": "kirascans",
@@ -46,13 +45,6 @@ MANGATHEMESIA_SITES = [
         "display_name": "Armageddon",
         "base_url": "https://www.silentquill.net",
         "domains": ("silentquill.net", "www.silentquill.net"),
-    },
-    {
-        "name": "elftoon",
-        "display_name": "ElfToon",
-        "base_url": "https://elftoon.com",
-        "domains": ("elftoon.com", "www.elftoon.com"),
-        "chapter_filter": "li:not(:has(.gem-price-icon))",  # Skip paid chapters
     },
     {
         "name": "evascans",
@@ -137,8 +129,10 @@ MANGATHEMESIA_SITES = [
     {
         "name": "ravenscans",
         "display_name": "RavenScans",
-        "base_url": "https://ravenscans.com",
-        "domains": ("ravenscans.com", "www.ravenscans.com"),
+        # Moved from ravenscans.com, which redirects (2026-12-16) but whose Cloudflare
+        # pass does not count here; kept in domains for saved links.
+        "base_url": "https://ravenscans.org",
+        "domains": ("ravenscans.org", "www.ravenscans.org", "ravenscans.com", "www.ravenscans.com"),
     },
     {
         "name": "razure",

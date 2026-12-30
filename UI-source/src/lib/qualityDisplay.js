@@ -9,7 +9,6 @@
 //   * components/sync/findView.js (Device Sync's Find sources / coverage
 //     sheets), over find-sources.js's compact source (qualityBasis, rating,
 //     qualityReason).
-// Android mirrors these rules in core/SearchModels.kt (grep measuredRating).
 //
 // The producer is the search's matched-page ranker (sites/match_session.py,
 // rate_sources / quality_metadata): a rating is measured only when the source's
@@ -51,7 +50,7 @@ const BASIS = {
   unmatched: { label: "not compared", title: "None of its pages matched another site's copy of the same page (different chapters, or a different cut)." },
   pending: { label: "not measured", title: "It wasn't measured in this search." },
   unreachable: { label: "unreachable", title: "The site didn't serve pages in this search. It is left out of fallbacks." },
-  seed: { label: "not measured", title: "Not probed in this search: it was outside the sources the search compares." },
+  seed: { label: "not measured", title: "Not sampled in this search: the site is below your quality floor, or this result is not one of the top matches." },
   cover: { label: "not measured", title: "Not measured from chapter pages." },
 };
 

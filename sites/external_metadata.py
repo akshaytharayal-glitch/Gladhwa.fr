@@ -17,6 +17,8 @@ What reads from this module:
     comic context yet; reserved for the next search refactor).
 
 What this module depends on:
+  - works/sources/anilist.py, which sends the request (the title look-up asks
+    AniList too); the retries, waits and scoring stay here
   - requests (already a project dep; aio-dl.py:454, requirements.txt)
   - rapidfuzz (already a project dep; sites/search_orchestrator.py uses
     fuzz.WRatio the same way, requirements.txt:15) — imported lazily
@@ -48,12 +50,12 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
+from works.sources import anilist
+
 from . import fuzzy_match
 
 
 # --- Constants -------------------------------------------------------------
-
-ANILIST_GRAPHQL_URL = "https://graphql.anilist.co"
 
 # rapidfuzz WRatio (0..100) threshold for accepting an AniList match.
 # 75 was chosen empirically: at 60+ rapidfuzz starts admitting same-genre-
@@ -218,9 +220,8 @@ def _query_anilist(
     """
     for attempt in range(ANILIST_MAX_RETRIES):
         try:
-            response = requests.post(
-                ANILIST_GRAPHQL_URL,
-                json={"query": query, "variables": variables},
+            response = anilist.post(
+                query, variables,
                 headers={
                     "Content-Type": "application/json",
                     "Accept": "application/json",
@@ -1006,8 +1007,8 @@ def _apply_anilist_match(
     # can fall back to it when the AniList CDN fetch fails (dl_image returns
     # None, never raises). Cross-file: aio-dl.py cover-download block (grep
     # 'site_cover'); the chosen cover flows to cover.jpg, the .aio_series.json
-    # `cover` field, and the UI thumbnail cache (library.js keys on
-    # seriesMeta.cover).
+    # `cover` field, and the UI thumbnail cache (aio_core/library/scan.py
+    # keys on seriesMeta.cover).
     cover_block = media.get("coverImage") or {}
     anilist_cover = cover_block.get("extraLarge") or cover_block.get("large")
     if anilist_cover:

@@ -11,6 +11,7 @@ import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from . import browser_identity as _bid
+from . import cf_state as _cf_state
 from . import profile_lock as _profile_lock
 
 # ---------------------------------------------------------------------------
@@ -119,7 +120,8 @@ _CF_DEFAULT_SOLVE_TIMEOUT_S = 180.0
 # sites/comix.py's AIO_COMIX_NO_INTERACTIVE_WAF.
 _NO_INTERACTIVE_CF_ENV = "AIO_MANGAFIRE_NO_INTERACTIVE_CF"
 # Debug seam: forces the detector to fire ONCE (popped, not read, so one run
-# tests one challenge). Mirrors AIO_COMIX_FORCE_WAF.
+# tests one challenge). Mirrors AIO_COMIX_FORCE_WAF. "hold" keeps it firing until
+# a person is asked: the way to see the window without a site that shows a check.
 _FORCE_CF_ENV = "AIO_MANGAFIRE_FORCE_CF"
 
 # Handoff budget, same shape and reasoning as comix's: a SUCCESS must not count
@@ -136,8 +138,9 @@ _CF_LAST_PROMPT_AT = 0.0
 # How many times to try the channel launch before downgrading the identity.
 #
 # WHY THIS IS NOT 1: Chromium locks its user-data-dir, and this profile is shared
-# by every process the app runs (the Electron app spawns searcher.js and
-# downloader.js separately, both carrying PLAYWRIGHT_BROWSERS_PATH). When another
+# by every process the app runs (the Electron app spawns searches and downloads
+# separately, core/engine-host.js and core/runs-host.js, both carrying
+# PLAYWRIGHT_BROWSERS_PATH). When another
 # process holds it, Chrome starts and immediately self-exits — Playwright surfaces
 # that as TargetClosedError with `exitCode=21`, which looks nothing like "this
 # build doesn't know the channel" but hit the same except branch. The first cut
@@ -166,8 +169,8 @@ _CHANNEL_RETRY_DELAY_S = 0.75
 # library update checks failed while ordinary downloads kept working.
 #
 # SIZED AGAINST THE CALLER'S DEADLINE, not against how long a peer might take.
-# The desktop update sweep kills a check at 60s (UI-source/electron/main.js, grep
-# "Timed out after 60 seconds"), and the wait is only the FIRST thing that budget
+# The app kills an update check at 60s (aio_core/library/update_check.py, grep
+# LIST_TIMEOUT_MS), and the wait is only the FIRST thing that budget
 # pays for — browser boot, any Cloudflare clear, the bootstrap and the actual API
 # reads all come after it. So this deliberately leaves the majority of the 60s to
 # the work: waiting the whole budget and then being killed mid-bootstrap is
@@ -176,7 +179,8 @@ _CHANNEL_RETRY_DELAY_S = 0.75
 # 25s still covers what waiting can actually fix — a peer running its own check,
 # which takes seconds. It cannot rescue a check that collides with a long
 # DOWNLOAD holding the profile for minutes, and no value could. The sweep also
-# caps browser-backed sites at one in-flight check (grep _SERIAL_BROWSER_SITES),
+# caps browser-backed sites at one in-flight check (aio_core/engine.py, grep
+# SERIAL_PROFILE_SITES),
 # so in the normal case this wait is never exercised at all.
 _PROFILE_WAIT_ENV = "AIO_MANGAFIRE_PROFILE_WAIT_S"
 _PROFILE_WAIT_DEFAULT_S = 25.0
@@ -777,6 +781,7 @@ class _SignerSession:
         # Was that verdict reached only because we weren't ALLOWED to prompt?
         # If so it is provisional — see _ensure_cleared's re-open rule.
         self._cf_blocked_background = False
+        self._cf_tried_token = ""  # the last pass of sites/cf_pass.py's store tried here
         self._cf_cookie_ts = 0.0
         # Embedder-supplied browser (Android WebView). When set, every browser
         # touchpoint below routes here instead of through Patchright; the
@@ -1059,7 +1064,7 @@ class _SignerSession:
                 )
 
             # Pin the UA. A cf_clearance cookie is bound to the UA that earned
-            # it, so a solve captured by the shared zendriver solver outranks
+            # it, so a solve captured by the shared solver (cf_pass) outranks
             # matching the local browser — same priority order as
             # sites/comix.py:_resolve_stable_user_agent.
             cf_ua = self._cached_cf_user_agent()
@@ -1221,7 +1226,7 @@ class _SignerSession:
         DOM-shaped detector (no status code, no length gate), as opposed to
         is_cf_challenge which judges an HTTP response.
         """
-        if os.environ.pop(_FORCE_CF_ENV, None):
+        if os.environ.get(_FORCE_CF_ENV) == "hold" or os.environ.pop(_FORCE_CF_ENV, None):
             return True
         try:
             from .crawlee_utils import looks_like_cf_interstitial
@@ -1253,6 +1258,7 @@ class _SignerSession:
         self._cf_blocked = flat
         self._cf_blocked_background = bool(background)
         _LAST_UNAVAILABLE_REASON = flat
+        _cf_state.note_check(_BASE_URL, by_browser=True)
 
     def _await_auto_clear(self, timeout_s: float = _CF_AUTO_CLEAR_TIMEOUT_S) -> bool:
         """Poll for Cloudflare's JS challenge to pass on its own.
@@ -1295,6 +1301,8 @@ class _SignerSession:
                 "value": c["value"],
                 "domain": c.get("domain") or "mangafire.to",
                 "path": c.get("path") or "/",
+                # Or it is a session cookie, gone from the shared profile at the next launch.
+                **({"expires": float(c["expires"])} if (c.get("expires") or 0) > 0 else {}),
             }
             for c in raw
             if isinstance(c, dict) and c.get("name")
@@ -1313,17 +1321,18 @@ class _SignerSession:
         )
         return True
 
-    def _solve_cf_via_zendriver(self) -> bool:
-        """Tier 1 of the handoff: let the shared solver open a visible Chrome.
-
-        zendriver's verify_cf clicks the Turnstile checkbox itself, so this is
-        usually a glance rather than a task. The context is then RELAUNCHED
+    def _solve_cf_via_shared_solver(self) -> bool:
+        """Tier 1 of the handoff: the shared solver (sites/cf_pass.py through
+        get_cf_session): a saved pass, else a hidden browser that usually clears
+        the check by itself, else its window. The context is then RELAUNCHED
         before the cookies are injected, because _start pins the solver's UA
         (via _cached_cf_user_agent) and a clearance presented under a different
         UA is worthless.
 
         Cross-file: sites/crawlee_utils.py:get_cf_session — which owns the
         interactive gate, so this cannot prompt from a background operation.
+        Called on this module's worker thread, where interactive_solve_allowed
+        reads the caller's permission (_caller_permission).
         """
         try:
             from .crawlee_utils import get_cf_session
@@ -1353,16 +1362,15 @@ class _SignerSession:
         Better than tier 1 in one important way — the clearance is earned by the
         exact profile the rest of the run uses, so nothing is transplanted. It
         is the fallback only because it always costs a human a click, whereas
-        zendriver usually clicks for them.
+        tier 1's hidden browser usually needs nobody.
 
         Restoring the original mode afterwards is safe precisely because of the
         channel= + UA pin: headed and headless present the identical UA and
         client hints (see sites/browser_identity.py), which is what makes a
         headed solve survive the relaunch. Without the channel it would not.
         """
-        # An embedder owns its own UI — Android shows the challenge in its
-        # WebView via the backend's solve_challenge, which tier 1 already
-        # reached through get_cf_session. Tearing down and "relaunching headed"
+        # An embedder owns its own UI and was asked already
+        # (_solve_cf_in_embedder). Tearing down and "relaunching headed"
         # means nothing there, and self._page is None, so the poll below would
         # fall out on an AttributeError and merely LOOK like a decline.
         if self._backend is not None:
@@ -1447,6 +1455,61 @@ class _SignerSession:
             return False
         return not self._challenged()
 
+    def _untried_pass(self):
+        """The saved pass for mangafire.to (sites/cf_pass.py) this browser has not been
+        given, or None. _cleanup forgets which: a new browser starts without it."""
+        from . import cf_pass
+
+        p = cf_pass.stored(_BASE_URL)
+        return p if p is not None and p.token != self._cf_tried_token else None
+
+    def _use_saved_pass(self) -> bool:
+        """Put an untried saved pass into this browser and load the page again. One the
+        site refuses is deleted. On Android the page shares the cookie store of the
+        window that earned it, so a reload is all. Raises when the page does not load:
+        that is no word of the site about the pass."""
+        from . import cf_pass, crawlee_utils as _cu
+
+        p = self._untried_pass()
+        if p is None:
+            return False
+        self._cf_tried_token = p.token
+        try:
+            if self._backend is None:
+                with _cu._cf_cookie_lock:
+                    _cu._cf_cookie_cache["mangafire.to"] = {
+                        "cookies": p.live_cookies(), "user_agent": p.user_agent, "ts": time.time()}
+                if not self._inject_cf_cookies():
+                    return False
+            self._goto(_BASE_URL + "/")
+        except Exception as e:
+            self._cf_tried_token = None
+            print(f"[!] MangaFire: could not use the saved pass ({e}).")
+            raise
+        if not self._challenged() or self._await_auto_clear(_CF_SAVED_SESSION_SETTLE_S):
+            cf_pass.note_accepted(p)
+            return True
+        cf_pass.note_refused(p, "refused its saved pass")
+        return False
+
+    def _solve_cf_in_embedder(self) -> bool:
+        """Android: the person passes the check in the app's own window, whose
+        cookies this page shares. Only a reload is left to do here. Straight to
+        the person: this page already waited for the check to clear by itself."""
+        try:
+            from . import cf_pass
+            from .crawlee_utils import ask_person_to_pass
+
+            got = ask_person_to_pass(_BASE_URL + "/")
+            self._goto(_BASE_URL + "/")
+        except Exception as e:
+            print(f"[!] MangaFire: Cloudflare solve failed: {e}")
+            return False
+        if self._challenged() and not self._await_auto_clear(_CF_SAVED_SESSION_SETTLE_S):
+            return False
+        cf_pass.keep(cf_pass.embedder_pass(_BASE_URL + "/", got))
+        return True
+
     def _ensure_cleared(self) -> bool:
         """Leave the live page on real mangafire content, or explain why not.
 
@@ -1462,22 +1525,28 @@ class _SignerSession:
             # (match_session.py, grep interactive_solving) and then downloads
             # with it ON, and there is one _SignerSession per process — so a sticky
             # background verdict would poison the download that follows it.
-            # Re-open the question only when the answer could actually differ.
-            if not self._cf_blocked_background:
-                return False
-            try:
-                from .crawlee_utils import interactive_solve_allowed
-            except Exception:
-                return False
-            if not interactive_solve_allowed():
+            # Re-open the question only when the answer could actually differ. A pass
+            # saved since does that for every verdict: a search that listens
+            # (sites/check_feed.py) asks again after a person passed the check in
+            # another process.
+            from .crawlee_utils import interactive_solve_allowed
+
+            if self._untried_pass() is None and not (self._cf_blocked_background and interactive_solve_allowed()):
+                _cf_state.note_check(_BASE_URL, by_browser=True)
                 return False
             self._cf_blocked = None
             self._cf_blocked_background = False
         if not self._challenged():
+            _cf_state.note_passed(_BASE_URL)
             return True
 
         print("[!] MangaFire: mangafire.to is behind a Cloudflare check.")
+        if self._use_saved_pass():
+            _cf_state.note_passed(_BASE_URL)
+            print("[*] MangaFire: a saved pass got through the check.")
+            return True
         if self._await_auto_clear():
+            _cf_state.note_passed(_BASE_URL)
             return True
 
         # On a temporary profile, the shared one's saved clearance may pass
@@ -1489,6 +1558,7 @@ class _SignerSession:
         # killed at 60s (see _PROFILE_WAIT_DEFAULT_S).
         if self._ephemeral and self._move_to_shared_profile():
             if not self._challenged() or self._await_auto_clear(_CF_SAVED_SESSION_SETTLE_S):
+                _cf_state.note_passed(_BASE_URL)
                 print("[*] MangaFire: the shared profile's saved session passed the check.")
                 return True
 
@@ -1531,9 +1601,12 @@ class _SignerSession:
             )
             return False
 
+        os.environ.pop(_FORCE_CF_ENV, None)  # "hold" ends here
         solved = False
-        if cf_solver_available():
-            solved = self._solve_cf_via_zendriver()
+        if self._backend is not None:
+            solved = self._solve_cf_in_embedder()
+        elif cf_solver_available():
+            solved = self._solve_cf_via_shared_solver()
         if not solved:
             solved = self._solve_cf_headed()
         _record_prompt_outcome(solved)
@@ -1542,6 +1615,7 @@ class _SignerSession:
                 "the Cloudflare check on mangafire.to was not completed"
             )
             return False
+        _cf_state.note_passed(_BASE_URL)
         print("[*] MangaFire: Cloudflare check passed - thanks. Resuming.")
         return True
 
@@ -1746,6 +1820,7 @@ class _SignerSession:
         # not by this session. Closing it here would tear down a browser other
         # consumers are still using.
         self._backend = None
+        self._cf_tried_token = None  # the next browser has no pass yet (_untried_pass)
         for attr, closer in (("_context", "close"), ("_pw", "stop")):
             obj = getattr(self, attr, None)
             if obj is None:
@@ -1954,6 +2029,16 @@ def profile_contended() -> bool:
 # mid-close and left a ~17 MB folder per contended process (a Check All burst
 # would leave one per check until the next fallback swept them).
 _SHUTDOWN_JOIN_S = 5.0
+
+
+def release_browser() -> None:
+    """Close the browser and let go of its profile, if this process has one,
+    without ending the worker: the next call opens it again. Does not wait. For a
+    search that stays alive after its result (aio_search_cli.py
+    _release_browsers), whose browser would hold the profile a download needs.
+    Not the shutdown sentinel: that ends the worker for good."""
+    if _WORKER_STARTED:
+        _REQUEST_QUEUE.put((_futures.Future(), "close", (), {}, False))
 
 
 def _shutdown() -> None:

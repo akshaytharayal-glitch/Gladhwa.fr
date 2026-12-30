@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from unittest.mock import patch, MagicMock
 
+import pytest
+
 from sites.search_orchestrator import search_all
 
 
@@ -35,9 +37,9 @@ def test_search_all_returns_empty_when_no_eligible_and_no_seed():
     """Reproduces the audit-flagged NameError scenario.
 
     When iter_search_capable_handlers returns nothing AND seed_hits is
-    None, the early-return at search_orchestrator.py:940 must evaluate
-    `not all_hits` without crashing. Pre-fix, all_hits was defined on
-    line 943 (AFTER the check) so this raised
+    None, the `if not eligible and not all_hits` early return in
+    search_orchestrator.py must evaluate without crashing. Pre-fix, all_hits
+    was defined AFTER the check, so this raised
         NameError: name 'all_hits' is not defined
     """
     with patch("sites.iter_search_capable_handlers", _empty_handler_iter):
@@ -287,7 +289,8 @@ def test_base_handler_defaults_official_publisher_to_false():
 # a "busy" notice, never as a failure: no ProbeFailureCache strike (that path
 # blocklists the host for an hour after two), and no tested_sites entry (that
 # would decay a real strike the UI is tracking). Cross-file: sites/base.py
-# SiteBusyError, sites/mangafire.py:search, useDownloader.js strike fold.
+# SiteBusyError, sites/mangafire.py:search, the UI's strike fold
+# (aio_core/search.py fold_site_health).
 # ────────────────────────────────────────────────────────────────────────
 
 def test_busy_site_is_a_notice_not_a_failure(tmp_path):
@@ -328,6 +331,44 @@ def test_busy_site_is_a_notice_not_a_failure(tmp_path):
     assert "busysite" not in diagnostics["tested_sites"]
     assert "oksite" in diagnostics["tested_sites"]
     assert cache.is_blocked("busy.example") is False, "contention struck the host"
+
+
+@pytest.mark.parametrize("raises", [False, True])
+@pytest.mark.parametrize("kind", ["needs_check", "rate_limited", "refused"])
+def test_a_site_that_could_not_be_read_is_named_with_its_reason(tmp_path, raises, kind):
+    """Whether the handler raises or swallows the refusal into no hits."""
+    from sites import cf_state
+    from sites.base import BaseSiteHandler
+
+    class _Checked(BaseSiteHandler):
+        name = "checkedsite"
+        domains = ("checked.example",)
+
+        def search(self, *a, **kw):
+            cf_state.note("https://checked.example/", kind)
+            if raises:
+                raise RuntimeError("403")
+            return []
+
+    class _Empty(BaseSiteHandler):
+        name = "emptysite"
+        domains = ("empty.example",)
+
+        def search(self, *a, **kw):
+            return []
+
+    cache = _isolated_probe_cache(tmp_path, threshold=1, ttl_s=3600)
+    diagnostics = {}
+    try:
+        with patch("sites.iter_search_capable_handlers", lambda: iter([_Checked(), _Empty()])):
+            with patch("sites.get_handler_by_name", lambda _: None):
+                search_all("Some Series", MagicMock(return_value=MagicMock()), MagicMock(),
+                           probe_failure_cache=cache, diagnostics=diagnostics)
+    finally:
+        cf_state.reset()
+    assert [(h["site"], h["status"]) for h in diagnostics["site_health"]] == [("checkedsite", kind)]
+    assert diagnostics["tested_sites"] == ["emptysite"]
+    assert cache.is_blocked("checked.example") is False
 
 
 # ────────────────────────────────────────────────────────────────────────
@@ -610,3 +651,52 @@ def test_primary_alt_names_reads_the_handler_context():
     assert _primary_alt_names(SimpleNamespace(comic={})) == []
     assert _primary_alt_names(SimpleNamespace(comic=None)) == []
     assert _primary_alt_names(object()) == []
+
+
+# ---- The quality slider decides who is sampled (aio_search_cli.quality_floor) ----
+
+@pytest.mark.parametrize("floor, sampled", [
+    (None, {"high"}),                # default 0.65
+    ("0.6", {"high", "listed"}),     # what the slider sends at 0.60; a site at exactly the floor is in
+    ("0.3", {"high", "listed", "extra"}),
+    ("0.95", set()),                 # a raised floor also stops sampling
+])
+def test_the_quality_floor_decides_which_sites_are_sampled(monkeypatch, floor, sampled):
+    import argparse
+    import aio_search_cli
+    from sites import search_orchestrator as so
+
+    class Site:
+        def __init__(self, name):
+            self.name, self.domains = name, (name + ".test",)
+
+        def search(self, *a, **kw):
+            return [_hit(self.name, "Series", f"https://{self.name}.test/s")]
+
+    seeds = {"high": 0.9, "listed": 0.6, "extra": 0.5}
+    handlers = {n: Site(n) for n in seeds}
+    monkeypatch.setattr("sites.iter_search_capable_handlers", lambda: list(handlers.values()))
+    monkeypatch.setattr("sites.get_handler_by_name", handlers.get)
+    monkeypatch.setattr(so, "_load_quality_seed", lambda: seeds)
+    seen = set()
+
+    def phase(scope, **kw):
+        seen.update(s.site for c in scope for s in c.sources
+                    if so._probe_eligible(s, kw["skip_probe_sites"], kw["min_seed"]))
+    monkeypatch.setattr(so, "_run_match_phase", phase)
+    p = argparse.ArgumentParser()
+    p.add_argument("--multi-source-quality-min", type=float, default=0.65)
+    args = p.parse_args(["--multi-source-quality-min", floor] if floor else [])
+    so.search_all("Series", MagicMock(return_value=None), MagicMock(), img_quality_cache=MagicMock(),
+                  probe_min_seed=aio_search_cli.quality_floor(args))
+    assert seen == sampled
+
+
+def test_both_searches_pass_the_users_floor(monkeypatch):
+    """run_search_mode and the direct-URL --multi-source search; the match phase gets it whole."""
+    import ast
+    import inspect
+    import aio_search_cli
+    calls = [n for n in ast.walk(ast.parse(inspect.getsource(aio_search_cli)))
+             if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "search_all"]
+    assert calls and all("probe_min_seed" in {k.arg for k in c.keywords} for c in calls)

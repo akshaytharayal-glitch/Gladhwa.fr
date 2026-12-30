@@ -12,6 +12,7 @@ from urllib.parse import quote_plus, urljoin, urlparse
 from bs4 import BeautifulSoup
 import requests
 
+import atomic_io  # root sibling (stdlib-only kill-safe writes)
 from .base import BaseSiteHandler, SearchHit, SiteComicContext
 
 
@@ -339,17 +340,13 @@ def _cache_madara_display_cover(
 
     ext = _cover_ext_from_response(cover_url, response)
     path = os.path.join(cache_dir, key + ext)
-    tmp = path + ".tmp"
+    # atomic_io's temp is `.tmp_<key><ext>_<rand>`: it never starts with
+    # `<key>.`, so the reuse scan above cannot serve a temp a killed search
+    # left behind (the old `<key><ext>.tmp` matched it).
     try:
-        with open(tmp, "wb") as f:
-            f.write(bytes(data))
-        os.replace(tmp, path)
+        atomic_io.write_bytes(path, bytes(data))
         return Path(path).as_uri().replace("file://", "localfile://", 1)
     except OSError:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
         return None
 
 
@@ -765,13 +762,22 @@ class MadaraSiteHandler(BaseSiteHandler):
             from .crawlee_utils import rescue_cf_html
 
             return rescue_cf_html(url, base_url=self.base_url, scraper=scraper)
-        response = make_request(url, scraper)
+        try:
+            response = make_request(url, scraper)
+        except Exception as exc:
+            from .crawlee_utils import second_try_after
+
+            html = second_try_after(exc, url)
+            if html is None:
+                raise
+            return html
         html = response.text
         try:
             from .crawlee_utils import (
                 cf_solver_available,
                 is_cf_challenge,
                 rescue_cf_html,
+                second_try,
                 warn_cf_no_solver,
                 warn_cf_rescue,
             )
@@ -786,6 +792,8 @@ class MadaraSiteHandler(BaseSiteHandler):
                         warn_cf_rescue(url, f"rescue failed: {exc}")
                 else:
                     warn_cf_no_solver(url)
+            else:
+                html = second_try(url, response.status_code, html) or html
         except Exception:
             pass
         return html

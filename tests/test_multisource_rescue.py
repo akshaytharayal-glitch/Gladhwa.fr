@@ -207,8 +207,8 @@ def _run(aio, monkeypatch, extra=(), combined=False):
     monkeypatch.setattr(sys, "argv", argv)
     try:
         aio.main()
-    except SystemExit:
-        pass
+    except SystemExit as e:
+        return e.code
 
 
 def _cbz_for(out_dir, chap: int):
@@ -263,6 +263,19 @@ def test_failed_chapter_is_filled_with_the_proven_alt_chapter_under_its_own_numb
     assert cf.load_pages(os.path.join(fpdir, "4.npz")).meta.get("rescue") is None
 
 
+def test_a_resumed_run_keeps_one_file_per_rescued_chapter(aio, env, monkeypatch):
+    # A resume re-copies each finished chapter from the kept temp folder, named
+    # from the primary's entry. When a rescue was named from the alt's title
+    # instead, the resume added a byte-identical second file beside it.
+    _sites(env, primary_missing=[("5", 8)])
+    _run(aio, monkeypatch, extra=["--no-cleanup"])
+    first = _cbz_for(env["out"], 5)
+    assert first and "primaryfake title 5" in os.path.basename(first)
+    _run(aio, monkeypatch, extra=["--no-cleanup"])
+    assert _cbz_for(env["out"], 5) == first   # _cbz_for fails on a second file
+    assert env["sites"][PRIMARY_URL].image_calls.count("4") == 1, "the second run did not resume"
+
+
 def _story_pages_in_order(cbz):
     """Every page image of a combined CBZ, in archive order."""
     with zipfile.ZipFile(cbz) as z:
@@ -274,6 +287,11 @@ def _story_pages_in_order(cbz):
 def _combined_cbz(out_dir):
     hits = [f for f in os.listdir(out_dir) if f.endswith(".cbz")]
     return os.path.join(out_dir, hits[0]) if len(hits) == 1 else None
+
+
+def _claimed(out_dir):
+    with open(os.path.join(out_dir, ".aio_series.json"), encoding="utf-8") as f:
+        return json.load(f)["chapters_downloaded"]
 
 
 def _pairs_file(env):
@@ -338,18 +356,91 @@ def test_a_locked_newest_tail_is_chained_from_the_last_readable_chapter(aio, env
 def test_a_chain_stops_where_the_numbers_do_not_step_by_one(aio, env, monkeypatch, capsys):
     # The alt lacks the copy of our 7: after its copy of 6 ("4") comes "6",
     # which holds our 8. Counting on would fill 7 with 8's content; the guard
-    # sees the alt's numbers jump and the run stops. Not asserted:
-    # .aio_series.json still claims chapters 1-6, which live only in the temp
-    # folder; every aborted combined run does that (memory
-    # downloader-shipped-defects.md #5, ledgered by the user 2026-10-23).
+    # sees the alt's numbers jump. Nothing readable follows 7 and 8, so the run
+    # ends well without them, and they are not claimed.
     _sites(env, primary_locked=["7", "8"])
     env["sites"][ALT_URL] = _Site("altfake", "alt.test", ["1", "2", "3", "4", "6", "7", "8"],
                                   lambda c: int(c) + ALT_LAG, A_SLICE, "JPEG")
-    _run(aio, monkeypatch, combined=True)
+    assert _run(aio, monkeypatch, combined=True) in (None, 0)
     out = capsys.readouterr().out
-    assert _combined_cbz(env["out"]) is None
     assert "the chain from Ch 6 stops, not one-for-one" in out
     assert "(chained)" not in out                  # nothing downloaded in full
+    assert "Up to date; locked at the end: 7-8" in out
+    assert "all 6 chapter(s) downloaded successfully" in out and "Still missed" not in out
+    expect = [p for c in range(1, 7) for p in _pages(c, P_SLICE, "PNG")]
+    assert _story_pages_in_order(_combined_cbz(env["out"])) == expect
+    assert _claimed(env["out"]) == [str(c) for c in range(1, 7)]
+
+
+def _alt_without_5(env):
+    env["sites"][ALT_URL] = _Site("altfake", "alt.test", ["1", "2", "4", "5", "6"],
+                                  lambda c: int(c) + ALT_LAG, A_SLICE, "JPEG")
+
+
+@pytest.mark.parametrize("locked", [["5"], ["5", "6"], ["5", "7", "8"]])
+def test_a_locked_chapter_with_a_readable_one_after_it_stops_the_run(aio, env, monkeypatch, capsys, locked):
+    _sites(env, primary_locked=locked)
+    _alt_without_5(env)
+    assert _run(aio, monkeypatch) == 1
+    out = capsys.readouterr().out
+    assert "FATAL: Chapter 5 could not be downloaded" in out and "Up to date" not in out
+    assert _claimed(env["out"]) == ["1", "2", "3", "4"]
+    assert not any(_cbz_for(env["out"], c) for c in range(5, 9))
+
+
+def test_only_locked_chapters_selected_is_a_finished_run_without_a_file(aio, env, monkeypatch, capsys):
+    _sites(env, primary_locked=["7", "8"])
+    env["alts"].clear()
+    assert _run(aio, monkeypatch, extra=["--chapters", "7-8"], combined=True) in (None, 0)
+    out = capsys.readouterr().out
+    assert "locked at the end: 7-8" in out and "Temporary files kept" not in out
+    assert _combined_cbz(env["out"]) is None and _claimed(env["out"]) == []
+
+
+def test_a_newest_chapter_that_turns_out_locked_is_not_called_up_to_date(aio, env, monkeypatch, capsys):
+    # Listed as readable, refused when opened: maybe locked since, maybe the site changed.
+    _sites(env, primary_locked=["8"])
+    env["alts"].clear()
+    real = env["sites"][PRIMARY_URL].get_chapters
+    env["sites"][PRIMARY_URL].get_chapters = lambda *a: [
+        {k: v for k, v in c.items() if k != "_locked"} for c in real(*a)]
+    asked = env["sites"][PRIMARY_URL].get_chapter_images
+    env["sites"][PRIMARY_URL].get_chapter_images = lambda c, *a: asked(
+        {**c, "_locked": c["chap"] == "8"}, *a)
+    assert _run(aio, monkeypatch) == 1
+    out = capsys.readouterr().out
+    assert "FATAL: Chapter 8" in out and "Up to date" not in out
+
+
+def test_a_fill_after_a_skipped_chapter_stops_before_it_is_saved(aio, env, monkeypatch, capsys):
+    # 7 is found but its pages fail to download, so it is skipped; 8 is then found
+    # too. Saving 8 would leave 7 as a hole in the middle.
+    _sites(env, primary_locked=["7", "8"])
+    env["sites"][ALT_URL].missing = {("5", i) for i in range(1, 21)}     # alt "5" = our 7
+    assert _run(aio, monkeypatch) == 1
+    out = capsys.readouterr().out
+    assert "altfake has it, but not Ch 7" in out
+    assert _cbz_for(env["out"], 6) and not _cbz_for(env["out"], 7) and not _cbz_for(env["out"], 8)
+    assert _claimed(env["out"]) == [str(c) for c in range(1, 7)]
+    fpdir = os.path.join(env["out"], ".aio_fp", "primaryfake")
+    assert not os.path.exists(os.path.join(fpdir, "8.npz"))
+
+
+def test_a_scheduled_chapter_is_not_part_of_a_download(aio, env, monkeypatch, capsys):
+    _sites(env, primary_locked=["8"])
+    real = env["sites"][PRIMARY_URL].get_chapters
+    env["sites"][PRIMARY_URL].get_chapters = lambda *a: [
+        {**c, "_locked_kind": "scheduled"} if c.get("_locked") else c for c in real(*a)]
+    assert _run(aio, monkeypatch) in (None, 0)
+    assert "all 7 chapter(s) downloaded" in capsys.readouterr().out and not _cbz_for(env["out"], 8)
+
+
+def test_an_aborted_run_with_kept_chapters_claims_them(aio, env, monkeypatch):
+    # Same abort, but each chapter's own CBZ is already in the series folder.
+    _sites(env, primary_missing=[("8", i) for i in range(1, 11)])
+    _run(aio, monkeypatch)
+    assert _cbz_for(env["out"], 7) and _cbz_for(env["out"], 8) is None
+    assert _claimed(env["out"]) == [str(c) for c in range(1, 8)]
 
 
 def test_a_newest_chapter_the_primary_fails_to_serve_is_not_chained(aio, env, monkeypatch, capsys):

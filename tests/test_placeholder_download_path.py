@@ -28,7 +28,7 @@ import sys
 
 import pytest
 
-from sites.base import BaseSiteHandler, SiteComicContext
+from sites.base import LOCKED_REASONS, BaseSiteHandler, SiteComicContext
 from tests.test_cli_flag_parsing import _load_aio_dl_module
 
 
@@ -57,9 +57,13 @@ def _tapas_locked(chap):
 # Permanent skip + replay
 # --------------------------------------------------------------------------
 
-def test_external_link_is_a_permanent_skip(aio):
-    assert "external_link" in aio._PERMANENT_SKIP_REASONS
-    assert "locked" in aio._PERMANENT_SKIP_REASONS
+def test_every_locked_kind_is_a_permanent_skip(aio):
+    assert {"locked", "external_link", "removed", "scheduled"} == LOCKED_REASONS <= aio._PERMANENT_SKIP_REASONS
+
+
+def test_chapter_labels_as_ranges(aio):
+    assert aio._label_ranges(["101", "102", 103.0, "103.5", "105", "106"]) == "101-103, 103.5, 105-106"
+    assert aio._label_ranges(["7"]) == "7" and aio._label_ranges([]) == ""
 
 
 def test_missed_replay_skips_permanent_reasons(aio):
@@ -92,6 +96,34 @@ def test_list_split_mixed_number_is_listable_not_locked(aio):
     # Only the readable version of 5 is bucketed.
     assert [v.get("_locked") for v in by_label["5"]] == [None]
     assert locked == ["6", "8"]
+
+
+@pytest.mark.parametrize("only", [[], ["fan"]], ids=["any group", "--group fan --no-group-fallback"])
+@pytest.mark.parametrize("pool, listed, of_fan", [
+    # Half a chapter. The group has no 5.2, so with only its versions the number does not exist.
+    ([_hosted("4"), _hosted("5.1"), _link_out("5.2")], ["4"], ["4", "5.1"]),
+    ([_hosted("4"), _hosted("5.1"), _hosted("5.2", "other"), _link_out("5.2")], ["4", "5"], ["4", "5.1"]),
+    ([_hosted("5.1"), _hosted("5.2"), _hosted("6")], ["5", "6"], ["5", "6"]),
+    ([_hosted("5"), _tapas_locked("5.1")], ["5"], ["5"]),                      # the whole one is there
+    ([_tapas_locked(5.0), _hosted("5.1"), _hosted("5.2")], ["5"], ["5"]),      # all its parts are
+    ([_tapas_locked(5.0), _hosted("5.5")], ["5.5"], ["5.5"]),
+    ([_hosted("5.1"), _hosted("5.2"), _link_out("5.2")], ["5"], ["5"]),        # one version of 5.2 is readable
+])
+def test_a_collapsed_listing_is_what_the_download_saves(aio, pool, listed, of_fan, only):
+    def choose(versions):
+        return BaseSiteHandler().select_best_chapter_version(versions, only, False, allow_group_fallback=not only)
+
+    by_label, _locked = aio._split_listable_and_locked(pool)
+    readable = [c for c in (choose(by_label[k]) for k in sorted(by_label, key=float)) if c]
+    assert aio._collapsed_listing(readable, pool, choose) == (of_fan if only else listed)
+    # The download: one version a number, placeholders among them, grouped, then dropped.
+    numbers = {}
+    for c in pool:
+        numbers.setdefault(f"{float(c['chap']):g}", []).append({**c, "chap": f"{float(c['chap']):g}"})
+    best = [c for c in (choose(numbers[k]) for k in sorted(numbers, key=float)) if c]
+    groups = aio.group_chapters_for_download(best, collapse_splits=True)
+    made = [{**g.parts[0], "chap": g.label, **({"_merged_parts": g.parts} if len(g.parts) > 1 else {})} for g in groups]
+    assert [c["chap"] for c in aio._drop_placeholder_chapters(made)[0]] == (of_fan if only else listed)
 
 
 # --------------------------------------------------------------------------
@@ -469,3 +501,16 @@ def test_existing_series_folder_ignores_empty_and_other_series(aio, tmp_path):
     assert aio._existing_series_folder(
         str(lib), hid="other", site="mangafire", url=MF_URL) is None
     assert aio._existing_series_folder(None, hid="x", site="y", url=None) is None
+
+
+def test_the_listing_asks_the_references_by_the_rows_it_collapses(aio):
+    """A locked 3 beside readable 3.2 and 3.4: with the 3 there is a keeper and a decimal
+    that peers decide about, without it two chapters of their own. The download asks with
+    it (its list holds the placeholder), so the listing must too."""
+    from sites.chapter_merger import asks_for_evidence
+    pool = [_tapas_locked(3.0), _hosted("3.2"), _hosted("3.4"), _hosted("4")]
+    choose = lambda versions: BaseSiteHandler().select_best_chapter_version(versions, [], False)  # noqa: E731
+    by_label, _locked = aio._split_listable_and_locked(pool)
+    readable = [choose(by_label[k]) for k in sorted(by_label, key=float)]
+    assert not asks_for_evidence(readable)
+    assert asks_for_evidence(aio._listing_rows(readable, pool, choose))

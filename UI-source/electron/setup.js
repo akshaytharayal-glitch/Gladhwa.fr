@@ -509,7 +509,7 @@ class PythonSetup {
     // PBS install_only ships a normal lib/python3.13/site-packages tree, so
     // pip writes there by default — no ._pth surgery, no VC++ DLLs needed.
     // The pythonSrcDir gets onto sys.path via PYTHONPATH at spawn time
-    // (set in main.js initDownloader / _checkSeriesUpdates / Searcher),
+    // (main.js buildPythonEnv),
     // which the standard CPython interpreter respects (unlike Windows embed).
     // We DO still verify the interpreter starts so Step 4+ get a clean baseline.
     if (process.platform !== "win32") {
@@ -949,6 +949,31 @@ class PythonSetup {
         "Chromium installed but failed to launch. The download may be corrupt " +
         "or a system protection mechanism may be blocking the binary. Try Retry — " +
         `if that doesn't help: ${advice}. Detail: ${err.message}`
+      );
+    }
+
+    // The FULL Chromium (channel="chromium") is a different binary from the
+    // headless shell launched above, and it is the only one that gets past a
+    // site check: sites/cf_pass.py, sites/mangafire_vrf.py and sites/comix.py
+    // launch it (sites/browser_identity.py BROWSER_CHANNEL). A warning, not a
+    // failure: without it only checked sites stop working, not the app.
+    try {
+      await this._runPython(
+        [
+          "-c",
+          "from patchright.sync_api import sync_playwright; " +
+          "p = sync_playwright().start(); " +
+          "b = p.chromium.launch(headless=True, channel='chromium'); " +
+          "b.close(); " +
+          "p.stop(); " +
+          "print('chromium channel launch OK')",
+        ],
+        { PLAYWRIGHT_BROWSERS_PATH: this._playwrightDir }
+      );
+    } catch (err) {
+      this._onLog(
+        "Warning: the full Chromium did not start, so sites behind a browser " +
+        `check will be left out of searches and update checks. Detail: ${err.message}`
       );
     }
 

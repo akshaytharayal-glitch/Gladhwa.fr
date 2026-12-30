@@ -10,9 +10,10 @@
 //     quality_basis).
 //   * components/sync/findView.js rowQueueArgs (Device Sync's Find sources),
 //     over find-sources.js's compact candidate (same keys; qualityBasis).
-// Consumed by electron/downloader.js:start, which writes the payload to
-// ~/.aio-dl/cache/ms_prefetched_<id>.json and swaps it for
-// `multiSourcePrefetched` (grep prefetchedAlts there). The caller decides
+// Consumed by the app core at start (aio_core/downloads.py _build), which
+// writes the payload to ~/.aio-dl/cache/ms_prefetched_<id>.json
+// (resumable.write_prefetched) and swaps it for `multiSourcePrefetched`
+// (grep prefetchedAlts there). The caller decides
 // whether multi-source is on; SearchTab's confirmSearchDownload strips the
 // payload when the user turns it off.
 // ============================================================
@@ -29,16 +30,17 @@ const editionOf = (s) => (s && s.edition === "alternate" ? "alternate" : "origin
  * (`quality_basis` "unreachable": every page fetch failed) are left out too.
  * Same rules as aio_search_cli._filter_and_rank_alt_sources (grep editionOf).
  *
- * @param {Array<{site, url, title?, cover?, edition?, quality_basis?}>} sources  the series' sites in the search's rank order
+ * @param {Array<{site, url, title?, cover?, edition?, quality_basis?, admitted?}>} sources  the series' sites in the search's rank order
  * @param {{site, url}} primary  the site being downloaded
  * @param {string|null} title    the search's canonical title
  * @param {number|null} year     the search's canonical year
- * @returns {object|null} {primary:{site,url}, alternatives:[{site,url,title,cover}], title, year},
+ * @param {string|undefined} work the series in the title database: a source taken out of it later is left out
+ * @returns {object|null} {primary:{site,url}, alternatives:[{site,url,title,cover,admitted}], title, year},
  *   or null when the series has no other site. Order is kept: the search
  *   ranked the sources (official first, DMCA last, quality descending), and
  *   that order is chapter_merger's alignment input order.
  */
-export function buildPrefetchedAlts(sources, primary, title, year) {
+export function buildPrefetchedAlts(sources, primary, title, year, work) {
   if (!Array.isArray(sources) || sources.length < 2 || !primary) return null;
   const primaryEdition = editionOf(sources.find((s) => s.url === primary.url) || primary);
   const alternatives = sources
@@ -52,6 +54,9 @@ export function buildPrefetchedAlts(sources, primary, title, year) {
       // shape the Search tab has always sent.
       title: s.title || undefined,
       cover: s.cover || undefined,
+      // "database": only another name of the series brought it in; it is the last to take
+      // over as the primary (aio-dl.py _pick_primary_switch).
+      admitted: s.admitted || undefined,
     }));
   if (!alternatives.length) return null;
   return {
@@ -59,5 +64,6 @@ export function buildPrefetchedAlts(sources, primary, title, year) {
     alternatives,
     title: title || "",
     year: year || null,
+    ...(work ? { work } : {}),
   };
 }

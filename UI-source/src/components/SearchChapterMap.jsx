@@ -13,7 +13,8 @@
 // (CoverageHeadline, CoverageSummary, CoverageGrid), shared with the Sync tab's Find sources coverage sheet
 // (coverage plan, sync-temp/plans/find-sources-coverage.md). Sites with no
 // chapter in chapters[] (an empty list, or a low match with no overlap)
-// exist only in merge_diagnostics and are not drawn here, as before the split.
+// exist only in merge_diagnostics and are not drawn here, as before the split,
+// unless they have locked chapters.
 // ============================================================
 
 import React, { useMemo, useState } from "react";
@@ -21,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { ChevronDown, Info } from "lucide-react";
 import { coverageModel } from "@/lib/chapterCoverage";
 import { CoverageHeadline, CoverageSummary, CoverageGrid } from "@/components/ChapterCoverage";
+import { ReferenceCredit } from "@/components/NamesCredit";
 
 export default function SearchChapterMap({ chapterMap }) {
   const [expanded, setExpanded] = useState(false);
@@ -28,7 +30,7 @@ export default function SearchChapterMap({ chapterMap }) {
   // One walk of the JSON per map; cheap for series with <2000 chapters
   // (One Piece is the worst case at ~1250).
   const model = useMemo(() => coverageModel(chapterMap), [chapterMap]);
-  const sites = useMemo(() => (model ? model.sites.filter((s) => s.ch > 0) : []), [model]);
+  const sites = useMemo(() => (model ? model.sites.filter((s) => s.ch > 0 || s.locked.size > 0) : []), [model]);
 
   if (!model || sites.length === 0) return null;
 
@@ -57,6 +59,8 @@ export default function SearchChapterMap({ chapterMap }) {
         <div className="px-4 pb-4 pt-2 border-t bg-background/50 animate-slide-up">
           <CoverageSummary model={model} sites={sites} />
           <CoverageGrid model={model} sites={sites} />
+          {/* The references that were one more list of the collapse (aio_search_cli.py build_chapter_map). */}
+          <ReferenceCredit notes={chapterMap.reference} />
         </div>
       )}
     </div>

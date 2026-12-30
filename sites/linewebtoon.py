@@ -52,8 +52,7 @@ Cross-file coupling worth flagging:
     a long chapter (Tower of God Ep 1 ≈ 70 panels, all from the same host).
     aio-dl.py:984 `_CHAPTER_HOST_POISON=5` guards against rate-limit storms.
 
-References (full source quotes in the planning doc at
-C:\\Users\\legoc\\.claude\\plans\\explore-the-codebase-and-crystalline-pinwheel-agent-ad9d2c5a477c35597.md):
+References:
   - gallery-dl `gallery_dl/extractor/webtoons.py` — quality-strip + host rewrite.
   - Mihon `extensions-source/.../Webtoons.kt` — selectors + mobile API.
   - Zehina/Webtoon-Downloader `core/webtoon/...` — title_no via canonical link.
@@ -133,8 +132,8 @@ _TITLE_NO_RE = re.compile(r"\b(?:title_no|titleNo)=(\d+)", re.IGNORECASE)
 # quality=MIDDLE, acceptCodecs=AAC,MP3 (uppercase) — wrong casing → HTTP 400
 # {"message":"Invalid request."}. Grep _resolve_bgm_specs /
 # _resolve_audiocloud_url; the resolved specs ride the same aux pipeline as
-# motion sounds — embedded INSIDE the chapter CBZ under _aio/ (see the "Sidecar
-# auxiliary assets" invariant in CLAUDE.md). The delivered stream is AAC even
+# motion sounds — embedded INSIDE the chapter CBZ under _aio/ (see AssetSpec in
+# sites/base.py). The delivered stream is AAC even
 # though filePath says .mp3.
 _AUDIOCLOUD_TOKEN_URL = (
     "https://apis.naver.com/audiocweb/audiocplayogwweb/play/audio/"
@@ -503,7 +502,8 @@ class LineWebtoonSiteHandler(BaseSiteHandler):
         we preserve it (aio-dl.py:4476 sorts by float(chap) anyway).
 
         Filtering:
-          - exposureDateMillis <= 0  → unpublished/draft canvas episode; skip.
+          - exposureDateMillis <= 0  → unpublished/draft canvas episode; kept as a
+            `scheduled` placeholder (search shows it, a download drops it).
           - episodeNo <= 0           → defensive, never seen in practice.
           - viewerLink missing       → defensive; skip.
 
@@ -544,8 +544,7 @@ class LineWebtoonSiteHandler(BaseSiteHandler):
                 exp_ms = int(ep.get("exposureDateMillis") or 0)
             except (TypeError, ValueError):
                 exp_ms = 0
-            if exp_ms <= 0:
-                continue
+            scheduled = exp_ms <= 0
             try:
                 episode_no = int(ep.get("episodeNo") or 0)
             except (TypeError, ValueError):
@@ -553,12 +552,12 @@ class LineWebtoonSiteHandler(BaseSiteHandler):
             if episode_no <= 0:
                 continue
             viewer_link = (ep.get("viewerLink") or "").strip()
-            if not viewer_link:
+            if not viewer_link and not scheduled:
                 continue
             # Resolve relative or m.-absolute viewerLinks to www. desktop.
             viewer_url = self._normalize_url(
                 urljoin(_DESKTOP_BASE + "/", viewer_link)
-            )
+            ) if viewer_link else None
             episode_title = (ep.get("episodeTitle") or "").strip() or f"Episode {episode_no}"
             thumb = (ep.get("thumbnail") or "").strip() or None
             if thumb and thumb.startswith("/"):
@@ -608,6 +607,8 @@ class LineWebtoonSiteHandler(BaseSiteHandler):
                     "has_bgm": bool(ep.get("hasBgm")),
                 }
             )
+            if scheduled:
+                chapters[-1].update(_locked=True, _locked_kind="scheduled", uploaded=0, has_bgm=False)
         return chapters
 
     # ------------------------------------------------------------- chapter images
