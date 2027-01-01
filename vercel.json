@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "cd UI-source && npm ci --ignore-scripts",
+  "buildCommand": "cd UI-source && npm run build:web && mv dist-web/web.html dist-web/index.html",
+  "outputDirectory": "UI-source/dist-web"
+}
