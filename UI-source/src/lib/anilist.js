@@ -17,6 +17,7 @@ const FIELDS = `
   chapters
   description(asHtml: false)
   siteUrl
+  externalLinks { site url type language }
 `;
 
 export const GENRES = [
@@ -50,25 +51,29 @@ function clean(m) {
       .replace(/\(Source:[^)]*\)/g, "")
       .trim(),
     url: m.siteUrl,
+    // Official places to read, as listed by AniList.
+    links: (m.externalLinks || [])
+      .filter((l) => l.type === "STREAMING" && /^https:\/\//.test(l.url))
+      .map((l) => ({ site: l.site, url: l.url, language: l.language })),
   };
 }
 
 /** sort: TRENDING_DESC | POPULARITY_DESC | SCORE_DESC | START_DATE_DESC */
-export async function fetchManhwa({ sort = "TRENDING_DESC", genre = null, page = 1, perPage = 20, status = null } = {}) {
-  const key = [sort, genre, page, perPage, status].join("|");
+export async function fetchManhwa({ sort = "TRENDING_DESC", genre = null, page = 1, perPage = 20, status = null, search = null } = {}) {
+  const key = ["v2", sort, genre, page, perPage, status, search].join("|");
   const cached = memory.get(key) || readStored(key);
   if (cached && Date.now() - cached.at < TTL_MS) return cached.items;
 
-  const query = `query ($page: Int, $perPage: Int, $sort: [MediaSort], $genre: String, $status: MediaStatus) {
+  const query = `query ($page: Int, $perPage: Int, $sort: [MediaSort], $genre: String, $status: MediaStatus, $search: String) {
     Page(page: $page, perPage: $perPage) {
-      media(type: MANGA, countryOfOrigin: "KR", isAdult: false, sort: $sort, genre: $genre, status: $status) { ${FIELDS} }
+      media(type: MANGA, countryOfOrigin: "KR", isAdult: false, sort: $sort, genre: $genre, status: $status, search: $search) { ${FIELDS} }
     }
   }`;
   try {
     const res = await fetch(ENDPOINT, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ query, variables: { page, perPage, sort: [sort], genre, status } }),
+      body: JSON.stringify({ query, variables: { page, perPage, sort: [search ? "SEARCH_MATCH" : sort], genre, status, search } }),
     });
     if (!res.ok) throw new Error(res.status === 429 ? "AniList is busy. Try again in a minute." : `AniList error ${res.status}`);
     const json = await res.json();

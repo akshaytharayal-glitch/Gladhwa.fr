@@ -28,7 +28,7 @@ export default function HeroSlider({ items, onOpen, onFind }) {
             <img src={item.banner || item.cover} alt="" draggable={false}
               className={cn("absolute inset-0 h-full w-full object-cover", !item.banner && "scale-125 blur-xl", i === active && item.banner && "gl-kenburns")} />
             <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/60 to-black/10" />
-            <div className="relative flex h-full items-center justify-between gap-6 px-12">
+            <div className="relative flex h-full items-center justify-between gap-6 px-6 sm:px-12">
               <div className={cn("max-w-md text-white", i === active && "gl-rise")}>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.3em] text-amber-300">Trending #{i + 1}</p>
                 <h2 className="mt-1 font-display text-3xl font-bold leading-tight line-clamp-2">{item.title}</h2>
@@ -38,7 +38,7 @@ export default function HeroSlider({ items, onOpen, onFind }) {
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-white/75 line-clamp-3">{item.summary}</p>
                 <div className="mt-4 flex gap-2">
-                  <button type="button" className="gl-btn" onClick={() => onFind(item.title)}><Search className="w-4 h-4" /> Find &amp; download</button>
+                  {onFind && <button type="button" className="gl-btn" onClick={() => onFind(item.title)}><Search className="w-4 h-4" /> Find &amp; download</button>}
                   <button type="button" className="gl-btn-ghost !border-white/40 !text-white" onClick={() => onOpen(item)}><Info className="w-4 h-4" /> Details</button>
                 </div>
               </div>

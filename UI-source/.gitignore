@@ -25,3 +25,4 @@ npm-debug.log*
 # (e.g. `npm run electron:dev` writes the user's library somewhere; this
 # stray copy got created during early-iteration testing).
 mangas/
+dist-web

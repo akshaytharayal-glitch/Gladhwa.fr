@@ -1,0 +1,51 @@
+/* Liquid glass, ink + gold + jade. Shared by the desktop app and the website. */
+:root { --jade: 158 72% 28%; --gold: 41 62% 55%; --glass: 45 60% 99% / .55; --edge: rgba(255,255,255,.75); --shade: rgba(70,52,10,.16); }
+.dark {
+  --background: 160 18% 5%; --card: 158 16% 10%; --popover: 158 16% 10%; --border: 45 25% 22%; --accent: 158 28% 18%; --muted: 158 12% 13%;
+  --jade: 157 62% 48%; --gold: 43 70% 66%; --glass: 156 22% 12% / .45; --edge: rgba(255,236,180,.28); --shade: rgba(0,0,0,.45);
+}
+
+.glass {
+  background: hsl(var(--glass));
+  -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%);
+  box-shadow: inset 0 1px 0 var(--edge), inset 0 -10px 22px -18px var(--edge), inset 1px 0 0 rgba(255,255,255,.08), 0 14px 34px -14px var(--shade);
+  border: 1px solid rgba(190,160,90,.22);
+}
+
+.gl-btn, .gl-btn-ghost, .gl-round { position: relative; overflow: hidden; }
+.gl-btn {
+  color: #17130a;
+  background: linear-gradient(115deg, #a9822f, #f6e4a8 38%, #d8b965 55%, #2fbf8b 100%);
+  background-size: 220% 100%;
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.8), inset 0 -3px 6px rgba(80,50,0,.28), 0 8px 20px -8px hsl(var(--gold) / .8);
+}
+.gl-btn-ghost { background: hsl(var(--glass)); -webkit-backdrop-filter: blur(14px) saturate(160%); backdrop-filter: blur(14px) saturate(160%); box-shadow: inset 0 1px 0 var(--edge); }
+/* light sweep across a button */
+.gl-btn::before, .gl-btn-ghost::before {
+  content: ""; position: absolute; top: -40%; bottom: -40%; width: 35%; left: -60%; transform: skewX(-20deg);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.65), transparent); transition: left .65s ease;
+}
+.gl-btn:hover::before, .gl-btn-ghost:hover:not(:disabled)::before { left: 125%; }
+.gl-btn:active, .gl-btn-ghost:active, .gl-round:active { transform: scale(.93); }
+.gl-ring { background: conic-gradient(from var(--gl-angle), hsl(var(--jade)), #f1dfa4, #8f7338, hsl(var(--jade))); }
+.gl-silkbg {
+  opacity: .8;
+  background:
+    radial-gradient(38% 34% at 18% 22%, hsl(var(--gold) / .26), transparent 70%),
+    radial-gradient(36% 44% at 82% 28%, hsl(var(--jade) / .30), transparent 70%),
+    radial-gradient(48% 36% at 55% 86%, hsl(var(--jade) / .18), transparent 70%),
+    radial-gradient(30% 30% at 40% 55%, hsl(var(--gold) / .14), transparent 70%);
+}
+
+/* opening curtain: two glass leaves part around the emblem */
+.gl-splash { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; pointer-events: none; animation: gl-gone 1.9s forwards; }
+.gl-splash i { position: absolute; top: 0; bottom: 0; width: 50.5%; background: linear-gradient(160deg, #0d1a15, #07110d 60%, #1a1508); animation: gl-leaf-l 1.9s cubic-bezier(.75,0,.2,1) forwards; }
+.gl-splash i:first-child { left: 0; border-right: 1px solid #c9a752; }
+.gl-splash i:last-of-type { right: 0; border-left: 1px solid #c9a752; animation-name: gl-leaf-r; }
+.gl-splash img { position: relative; width: min(46vw, 210px); animation: gl-emblem 1.9s cubic-bezier(.2,.8,.2,1) forwards; }
+@keyframes gl-leaf-l { 0%, 55% { transform: none; } 100% { transform: translateX(-101%); } }
+@keyframes gl-leaf-r { 0%, 55% { transform: none; } 100% { transform: translateX(101%); } }
+@keyframes gl-emblem { 0% { opacity: 0; transform: scale(.6) rotate(-14deg); } 35%, 55% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scale(1.5); } }
+@keyframes gl-gone { 99% { visibility: visible; } 100% { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .gl-splash { display: none; } }
+@media (prefers-reduced-transparency: reduce) { .glass, .gl-btn-ghost { background: hsl(var(--card)); backdrop-filter: none; } }

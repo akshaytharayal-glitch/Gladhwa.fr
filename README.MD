@@ -4,6 +4,10 @@
 
 Discover top and trending manhwa, save favourites, and download them to read offline.
 
+**Website:** <https://akshaytharayal-glitch.github.io/Gladhwa.fr/> (discover, watch later, history, reading progress, and a reader for your own CBZ files)  
+**Apps:** [Releases](https://github.com/akshaytharayal-glitch/Gladhwa.fr/releases) for Windows, macOS, Linux and Android  
+**Google sign-in setup:** [docs/GOOGLE_LOGIN.md](docs/GOOGLE_LOGIN.md)
+
 > Gladhwa is built on [AIO Webtoon Downloader](https://github.com/zzyil/AIO-Webtoon-Downloader) by zzyil and contributors, and stays under the GPLv3 license.
 
 > [!IMPORTANT]

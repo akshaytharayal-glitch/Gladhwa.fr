@@ -589,10 +589,11 @@ jobs:
       # gh-release v3 is the Node 24 line; same API as v2. tag_name is
       # passed explicitly (not inferred from github.ref) so the manual
       # path can supply a synthesized tag without confusing the action.
-      - name: Create draft GitHub Release
+      # Pushing a v* tag publishes at once; manual runs still make a draft.
+      - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          draft: true
+          draft: ${{ github.event_name != 'push' }}
           tag_name: ${{ steps.tag.outputs.tag }}
           files: artifacts/**/*
           generate_release_notes: true

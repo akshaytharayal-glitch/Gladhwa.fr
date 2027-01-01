@@ -23,6 +23,7 @@ import DiscoverTab from "@/components/discover/DiscoverTab";
 import MyListTab from "@/components/discover/MyListTab";
 import DetailModal from "@/components/discover/DetailModal";
 import OverflowMenu from "@/components/OverflowMenu";
+import Splash from "@/components/Splash";
 import AboutDialog from "@/components/AboutDialog";
 import { useMyList } from "@/lib/discoverStore";
 import { clearManhwaCache } from "@/lib/anilist";
@@ -229,7 +230,7 @@ export default function App() {
     <div className="flex h-screen w-screen overflow-hidden relative">
       <div className="gl-silkbg" aria-hidden="true" />
       {/* ── Sidebar ── */}
-      <nav className="gl-noscroll flex flex-col items-center w-16 shrink-0 overflow-y-auto border-r bg-card/50 py-3 gap-1">
+      <nav className="gl-noscroll flex flex-col items-center glass w-16 shrink-0 overflow-y-auto py-3 gap-1">
         {/* App icon at the top — click to open Library */}
         <button
           onClick={() => setActiveTab("library")}
@@ -313,7 +314,7 @@ export default function App() {
       {/* ── Main Content Area ── */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Tab header bar */}
-        <div className="relative z-30 flex items-center justify-between px-5 py-2 border-b bg-card/30">
+        <div className="relative z-30 flex items-center justify-between px-5 py-2 glass">
           <h1 key={activeTab} className="gl-heading gl-rise">
             {activeTab === "library"
               ? "Library"
@@ -492,6 +493,7 @@ export default function App() {
           "confirm-quit" push, renders null the rest of the time). Sits outside
           the tab-content area so it overlays whatever tab is open. */}
       <ConfirmQuitDialog />
+      <Splash />
 
       <DetailModal item={detail} onClose={closeDetail} onFind={findTitle}
         saved={!!detail && myList.has(detail.id)} onToggle={myList.toggle} />

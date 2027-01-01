@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:web": "vite build --mode web",
     "electron:dev": "node scripts/electron-dev.js",
     "electron:build": "node scripts/prepare-src.js && vite build && electron-builder --publish never",
     "electron:preview": "vite build && cross-env NODE_ENV=production electron .",
@@ -133,6 +134,8 @@
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.0",
     "electron-updater": "^6.6.2",
+    "fflate": "^0.8.4",
+    "firebase": "^11.10.0",
     "lucide-react": "^0.263.1",
     "mupdf": "^1.27.0",
     "react": "^18.2.0",

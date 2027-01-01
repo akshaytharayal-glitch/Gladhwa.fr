@@ -1,0 +1,26 @@
+body { overflow: auto; overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
+.web-main { max-width: 74rem; margin: 0 auto; padding: 5.5rem 1rem 3rem; }
+.web-top { position: fixed; z-index: 30; top: .75rem; left: 50%; transform: translateX(-50%); width: min(72rem, calc(100% - 1.5rem)); border-radius: 999px; }
+.web-dock { display: none; }
+.web-tab { position: relative; display: flex; align-items: center; gap: .4rem; border-radius: 999px; padding: .5rem .9rem; font-size: .8rem; font-weight: 600; }
+.web-tab[aria-current="page"] { color: #17130a; background: linear-gradient(115deg, #d8b965, #f6e4a8 55%, #6fd3ab); box-shadow: inset 0 1px 1px #fff9; }
+.web-input { width: 100%; border-radius: 999px; padding: .7rem 1.1rem; font-size: 1rem; color: inherit; }
+.web-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); justify-items: center; }
+.web-rows { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); }
+.web-flow { display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x mandatory; padding: 1.5rem calc(50% - 4.5rem); perspective: 1000px; scrollbar-width: none; }
+.web-flow > * { flex: 0 0 9rem; scroll-snap-align: center; animation: web-flow linear both; animation-timeline: view(inline); }
+@keyframes web-flow { 0% { transform: rotateY(32deg) scale(.82); opacity: .55; } 50% { transform: none; opacity: 1; } 100% { transform: rotateY(-32deg) scale(.82); opacity: .55; } }
+.web-page img { display: block; width: 100%; height: auto; }
+/* View Transitions: the next page opens as a widening circle */
+::view-transition-new(root) { animation: web-open .55s cubic-bezier(.6,0,.2,1); }
+::view-transition-old(root) { animation: none; }
+@keyframes web-open { from { clip-path: circle(0 at 50% 45%); } to { clip-path: circle(150% at 50% 45%); } }
+
+@media (max-width: 720px) {
+  .web-main { padding: 5rem .75rem 6.5rem; }
+  .web-top nav { display: none; }
+  .web-dock { display: flex; justify-content: space-around; position: fixed; z-index: 30; left: .75rem; right: .75rem; bottom: calc(.6rem + env(safe-area-inset-bottom)); border-radius: 999px; padding: .35rem; }
+  .web-dock .web-tab { flex-direction: column; gap: .1rem; font-size: .65rem; padding: .4rem .9rem; }
+  .web-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) { .web-flow > * { animation: none; } ::view-transition-new(root) { animation: none; } }

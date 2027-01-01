@@ -1,5 +1,5 @@
 import React from "react";
-import emblem from "../../build-resources/icon.png";
+import emblem from "../web/emblem.png";
 
 export default function AboutDialog({ open, onClose }) {
   if (!open) return null;
