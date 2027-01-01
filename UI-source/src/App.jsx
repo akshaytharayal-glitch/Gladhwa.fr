@@ -18,6 +18,15 @@ import { findQueueArgs } from "@/components/sync/findView";
 import { useConfigOps } from "@/components/sync/useConfigOps";
 import { configRefusalCopy } from "@/components/sync/copy";
 import appIcon from "../build-resources/icon.png";
+import HomeTab from "@/components/discover/HomeTab";
+import DiscoverTab from "@/components/discover/DiscoverTab";
+import MyListTab from "@/components/discover/MyListTab";
+import DetailModal from "@/components/discover/DetailModal";
+import OverflowMenu from "@/components/OverflowMenu";
+import AboutDialog from "@/components/AboutDialog";
+import { useMyList } from "@/lib/discoverStore";
+import { clearManhwaCache } from "@/lib/anilist";
+import { installSilkTouch } from "@/lib/silkTouch";
 import {
   Download,
   Search,
@@ -25,6 +34,13 @@ import {
   Terminal,
   Settings,
   FolderSync,
+  Home,
+  Compass,
+  Heart,
+  BookOpen,
+  Moon,
+  RotateCw,
+  Info,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +51,9 @@ import { cn } from "@/lib/utils";
 // Sync is inserted just above Settings, and only while Device Sync is on
 // (App's `tabs` memo below).
 const BASE_TABS = [
+  { id: "home", label: "Home", icon: Home },
+  { id: "discover", label: "Discover", icon: Compass },
+  { id: "mylist", label: "My List", icon: Heart },
   { id: "new", label: "New", icon: Download },
   { id: "search", label: "Search", icon: Search },
   { id: "queue", label: "Queue", icon: ListOrdered },
@@ -44,13 +63,25 @@ const BASE_TABS = [
 const SYNC_TAB = { id: "sync", label: "Sync", icon: FolderSync };
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState("new");
+  const [activeTab, setActiveTab] = useState("home");
   const [downloadDraft, setDownloadDraft] = useState(null);
   // When the SearchTab slow-sites callout's "Manage in Settings" link fires, we
   // jump to the Settings tab AND preselect its Search category. Null the rest of
   // the time so a manual Settings visit (via the rail) lands on the default pane
   // — the rail button clears it below.
   const [settingsCategory, setSettingsCategory] = useState(null);
+
+  // Discovery pages (Home / Discover / My List)
+  const myList = useMyList();
+  const [detail, setDetail] = useState(null);
+  const [genre, setGenre] = useState(null);
+  const [nonce, setNonce] = useState(0);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [themeChoice, setThemeChoice] = useState(() => {
+    try { return localStorage.getItem("gladhwa:theme"); } catch { return null; }
+  });
+  const closeDetail = React.useCallback(() => setDetail(null), []);
+  useEffect(() => installSilkTouch(), []);
 
   // Central hook that manages all download state and Electron IPC
   const dl = useDownloader();
@@ -102,6 +133,7 @@ export default function App() {
   // searched, error}. Set by the Sync tab's "Find source", searched once by
   // SearchTab, cleared by the banner's ✕ or once a download is queued.
   const [findFor, setFindFor] = useState(null);
+  const [seed, setSeed] = useState(null);
   const syncOps = useConfigOps(sync);
   // A download started from Search while the banner is up: link it to the
   // folder FIRST (config-op add-alias), then queue; a refused link queues
@@ -133,6 +165,12 @@ export default function App() {
     setActiveTab("queue");
   };
 
+  const findTitle = (title) => {
+    setDetail(null);
+    setSeed({ query: title, token: Date.now() });
+    setActiveTab("search");
+  };
+
   const tabs = useMemo(() => {
     if (!sync.enabled) return BASE_TABS;
     const at = BASE_TABS.findIndex((t) => t.id === "settings");
@@ -145,26 +183,33 @@ export default function App() {
     if (activeTab === "sync" && !sync.enabled) setActiveTab("settings");
   }, [activeTab, sync.enabled]);
 
-  // Apply the system dark/light theme on mount and listen for changes
+  // Follow the system theme unless one was picked from the 3-dot menu.
   useEffect(() => {
-    async function applyTheme() {
-      if (window.electronAPI) {
-        const theme = await window.electronAPI.getTheme();
-        document.documentElement.classList.toggle("dark", theme === "dark");
-      } else {
-        // In browser dev mode, default to dark for testing
-        document.documentElement.classList.add("dark");
-      }
+    const apply = (theme) => document.documentElement.classList.toggle("dark", (themeChoice || theme) === "dark");
+    if (!window.electronAPI) {
+      apply("dark"); // browser dev mode
+      return;
     }
-    applyTheme();
+    window.electronAPI.getTheme().then(apply);
+    return window.electronAPI.onThemeChanged(apply);
+  }, [themeChoice]);
 
-    if (window.electronAPI) {
-      const unsub = window.electronAPI.onThemeChanged((theme) => {
-        document.documentElement.classList.toggle("dark", theme === "dark");
-      });
-      return unsub;
-    }
-  }, []);
+  const toggleTheme = () => {
+    const next = document.documentElement.classList.contains("dark") ? "light" : "dark";
+    try { localStorage.setItem("gladhwa:theme", next); } catch { /* session only */ }
+    setThemeChoice(next);
+  };
+
+  // Pages slide up or down following their order on the rail.
+  const order = ["library", ...tabs.map((t) => t.id)];
+  const position = order.indexOf(activeTab);
+  const previous = React.useRef(position);
+  const direction = React.useRef("gl-page-next");
+  if (previous.current !== position) {
+    direction.current = position > previous.current ? "gl-page-next" : "gl-page-prev";
+    previous.current = position;
+  }
+  const railIndex = tabs.findIndex((t) => t.id === activeTab);
 
   // Count for the queue badge (running + queued).
   // Memoized — Object.values + filter + length is cheap individually but
@@ -182,14 +227,15 @@ export default function App() {
 
   return (
     <div className="flex h-screen w-screen overflow-hidden relative">
+      <div className="gl-silkbg" aria-hidden="true" />
       {/* ── Sidebar ── */}
-      <nav className="flex flex-col items-center w-16 shrink-0 border-r bg-card/50 py-3 gap-1">
+      <nav className="gl-noscroll flex flex-col items-center w-16 shrink-0 overflow-y-auto border-r bg-card/50 py-3 gap-1">
         {/* App icon at the top — click to open Library */}
         <button
           onClick={() => setActiveTab("library")}
           title="Library"
           className={cn(
-            "flex items-center justify-center w-10 h-10 mb-4 rounded-lg transition-all duration-150",
+            "flex shrink-0 items-center justify-center w-12 h-12 mb-2 rounded-full transition-all duration-300 hover:rotate-6",
             activeTab === "library"
               ? "bg-primary/15 ring-1 ring-primary/40"
               : "bg-primary/10 hover:bg-primary/20"
@@ -198,12 +244,17 @@ export default function App() {
           <img
             src={appIcon}
             alt=""
-            className="h-7 w-7 rounded-md object-contain"
+            className="h-11 w-11 rounded-full object-contain"
             draggable={false}
           />
         </button>
 
         {/* Tab buttons */}
+        <div className="relative flex flex-col items-center gap-1">
+        {railIndex >= 0 && (
+          <span aria-hidden="true" className="absolute top-0 h-12 w-12 rounded-2xl bg-primary/15 ring-1 ring-primary/40 transition-transform duration-500 ease-[cubic-bezier(0.65,0,0.35,1)]"
+            style={{ transform: `translateY(${railIndex * 3.25}rem)` }} />
+        )}
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -219,20 +270,15 @@ export default function App() {
               }}
               title={tab.label}
               className={cn(
-                "relative flex flex-col items-center justify-center w-12 h-12 rounded-lg",
+                "relative flex shrink-0 flex-col items-center justify-center w-12 h-12 rounded-2xl",
                 "transition-all duration-150",
                 isActive
-                  ? "bg-primary/10 text-primary"
+                  ? "text-primary"
                   : "text-muted-foreground hover:text-foreground hover:bg-accent/50"
               )}
             >
               <Icon className="w-[18px] h-[18px]" />
               <span className="text-[9px] mt-0.5 font-medium">{tab.label}</span>
-
-              {/* Blue indicator line on the left edge when active */}
-              {isActive && (
-                <div className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-primary" />
-              )}
 
               {/* Number badge on queue tab */}
               {tab.id === "queue" && activeCount > 0 && (
@@ -261,21 +307,42 @@ export default function App() {
             </button>
           );
         })}
+        </div>
       </nav>
 
       {/* ── Main Content Area ── */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Tab header bar */}
-        <div className="flex items-center px-5 py-3 border-b bg-card/30">
-          <h1 className="text-sm font-semibold tracking-wide">
+        <div className="relative z-30 flex items-center justify-between px-5 py-2 border-b bg-card/30">
+          <h1 key={activeTab} className="gl-heading gl-rise">
             {activeTab === "library"
               ? "Library"
               : tabs.find((t) => t.id === activeTab)?.label}
           </h1>
+          <OverflowMenu
+            items={[
+              { label: "Home", icon: Home, onClick: () => setActiveTab("home") },
+              { label: "Library", icon: BookOpen, onClick: () => setActiveTab("library") },
+              { label: "My List", icon: Heart, onClick: () => setActiveTab("mylist") },
+              { label: "Refresh rankings", icon: RotateCw, onClick: () => { clearManhwaCache(); setNonce((n) => n + 1); setActiveTab("home"); } },
+              { label: "Light / dark theme", icon: Moon, onClick: toggleTheme },
+              { label: "About Gladhwa", icon: Info, onClick: () => setAboutOpen(true) },
+            ]}
+          />
         </div>
 
         {/* Tab content area */}
-        <div className="flex-1 min-h-0 overflow-hidden">
+        <div key={activeTab} className={cn("flex-1 min-h-0 overflow-hidden", direction.current)}>
+          {activeTab === "home" && (
+            <HomeTab onOpen={setDetail} onFind={findTitle} myList={myList} nonce={nonce}
+              onGenre={(g) => { setGenre(g); setActiveTab("discover"); }} />
+          )}
+          {activeTab === "discover" && (
+            <DiscoverTab genre={genre} onGenre={setGenre} onOpen={setDetail} myList={myList} nonce={nonce} />
+          )}
+          {activeTab === "mylist" && (
+            <MyListTab myList={myList} onOpen={setDetail} onBrowse={() => setActiveTab("discover")} />
+          )}
           {activeTab === "library" && (
             <LibraryTab
               // LibraryTab passes a "library" recipe; Settings are applied
@@ -326,6 +393,8 @@ export default function App() {
                 setActiveTab("settings");
               }}
               findFor={findFor}
+              seed={seed}
+              onSeedUsed={() => setSeed(null)}
               onFindSearched={(token) => setFindFor((x) => (x && x.token === token ? { ...x, searched: true } : x))}
               onDismissFind={() => setFindFor(null)}
               onStartDownload={(url, opts) => {
@@ -423,6 +492,10 @@ export default function App() {
           "confirm-quit" push, renders null the rest of the time). Sits outside
           the tab-content area so it overlays whatever tab is open. */}
       <ConfirmQuitDialog />
+
+      <DetailModal item={detail} onClose={closeDetail} onFind={findTitle}
+        saved={!!detail && myList.has(detail.id)} onToggle={myList.toggle} />
+      <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
 
       {/* Device Sync connect cards (UI-pass U3): bottom-right over any tab,
           non-blocking. Review lands on the Sync tab's series list for that

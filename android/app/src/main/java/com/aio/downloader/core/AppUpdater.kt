@@ -519,7 +519,7 @@ object AppUpdater {
             setRequestProperty("Accept", "*/*")
             setRequestProperty(
                 "User-Agent",
-                "AIO-Downloader/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})",
+                "Gladhwa/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})",
             )
         }
 
@@ -673,7 +673,7 @@ object AppUpdater {
         // documented no-op, so this runs on every notify.
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "App updates", NotificationManager.IMPORTANCE_DEFAULT)
-                .apply { description = "A new version of AIO Downloader is ready to install" },
+                .apply { description = "A new version of Gladhwa is ready to install" },
         )
         val tap = PendingIntent.getActivity(
             context,

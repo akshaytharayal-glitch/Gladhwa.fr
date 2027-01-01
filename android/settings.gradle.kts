@@ -17,5 +17,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AIO Downloader"
+rootProject.name = "Gladhwa"
 include(":app")

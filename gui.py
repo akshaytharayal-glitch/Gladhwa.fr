@@ -81,7 +81,7 @@ class AIODownloaderGUI:
     def __init__(self, root: Tk):
         self.root = root
         self._configure_style()
-        self.root.title("AIO Webtoon/Manga Downloader")
+        self.root.title("Gladhwa")
         self.root.geometry("1160x820")
         self.root.minsize(920, 680)
 
@@ -388,7 +388,7 @@ class AIODownloaderGUI:
 
         hero_copy = ttk.Frame(hero, style="Hero.TFrame")
         hero_copy.grid(row=0, column=0, sticky="nsew")
-        ttk.Label(hero_copy, text="AIO Webtoon/Manga Downloader", style="HeroTitle.TLabel").pack(anchor="w")
+        ttk.Label(hero_copy, text="Gladhwa", style="HeroTitle.TLabel").pack(anchor="w")
         ttk.Label(
             hero_copy,
             text="Queue multiple series, reload tracked titles, and keep the CLI power without fighting the layout.",

@@ -172,7 +172,7 @@ val aioVersionCode: Int = run {
 val aioUpdateFeedRepo: String = (
     providers.gradleProperty("aioUpdateFeedRepo").orNull
         ?: providers.environmentVariable("AIO_UPDATE_FEED_REPO").orNull
-        ?: "zzyil/AIO-Webtoon-Downloader"
+        ?: "akshaytharayal-glitch/Gladhwa.fr"
     ).trim()
 
 // A malformed value 404s every check forever and reports as "no feed", which is
@@ -320,7 +320,7 @@ android {
 
     defaultConfig {
         // One-line change point if this ever needs a real publisher identity.
-        applicationId = "com.aio.downloader"
+        applicationId = "com.gladhwa.app"
         minSdk = 26
         targetSdk = 36
         versionCode = aioVersionCode

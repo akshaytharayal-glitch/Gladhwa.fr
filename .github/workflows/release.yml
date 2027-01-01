@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# Release workflow — build the AIO Downloader Electron app on three OSes.
+# Release workflow — build the Gladhwa Electron app on three OSes.
 #
 # Triggers:
 #   - push of any tag matching v*  (cuts a draft GitHub Release)
@@ -424,7 +424,7 @@ jobs:
           # ASSET names to dots while any feed that recorded dashes keeps them,
           # which 404s every download. Same rule as package.json's
           # nsis.artifactName / appImage.artifactName.
-          APK="AIO-Downloader-${VERSION}.apk"
+          APK="Gladhwa-${VERSION}.apk"
           cp "$SRC" "$OUT/$APK"
 
           SHA="$(sha256sum "$OUT/$APK" | cut -d' ' -f1)"

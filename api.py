@@ -21,7 +21,7 @@ from metadata_editor import read_metadata, update_metadata
 from sites import get_handler_by_name, get_handler_for_url
 from sites.http_session import create_http_session
 
-app = FastAPI(title="AIO Downloader API")
+app = FastAPI(title="Gladhwa API")
 
 app.add_middleware(
     CORSMiddleware,

@@ -238,7 +238,10 @@ function computePaths() {
 
     // Comics are saved to the user's Documents folder (not inside the
     // app install directory, because that's read-only).
-    defaultWorkingDir = path.join(app.getPath("documents"), "AIO Downloader");
+    defaultWorkingDir = path.join(app.getPath("documents"), "Gladhwa");
+    // Installs from before the rebrand keep their existing library folder.
+    const legacyDir = path.join(app.getPath("documents"), "AIO Downloader");
+    if (!fs.existsSync(defaultWorkingDir) && fs.existsSync(legacyDir)) defaultWorkingDir = legacyDir;
   }
   // In dev mode, the defaults set above are used as-is.
 }

@@ -1,8 +1,8 @@
 {
-  "name": "aio-downloader-ui",
+  "name": "gladhwa",
   "version": "2.0.0",
-  "description": "Desktop UI for AIO Manga/Webtoon Downloader",
-  "homepage": "https://github.com/zzyil/AIO-Webtoon-Downloader",
+  "description": "Gladhwa - manhwa discovery and download app",
+  "homepage": "https://github.com/akshaytharayal-glitch/Gladhwa.fr",
   "main": "electron/main.js",
   "scripts": {
     "dev": "vite",
@@ -15,8 +15,8 @@
     "dist:linux": "node scripts/prepare-src.js && vite build && electron-builder --linux --publish never"
   },
   "build": {
-    "appId": "com.aio.downloader",
-    "productName": "AIO Downloader",
+    "appId": "com.gladhwa.app",
+    "productName": "Gladhwa",
     "icon": "build-resources/icon",
     "files": [
       "dist/**",
@@ -58,7 +58,7 @@
       "allowToChangeInstallationDirectory": true,
       "perMachine": false,
       "deleteAppDataOnUninstall": true,
-      "artifactName": "AIO-Downloader-Setup-${version}.${ext}"
+      "artifactName": "Gladhwa-Setup-${version}.${ext}"
     },
     "mac": {
       "target": [
@@ -81,7 +81,7 @@
       "writeUpdateInfo": false
     },
     "appImage": {
-      "artifactName": "AIO-Downloader-${version}.${ext}"
+      "artifactName": "Gladhwa-${version}.${ext}"
     },
     "linux": {
       "target": [
@@ -99,7 +99,7 @@
         }
       ],
       "category": "Network",
-      "maintainer": "AIO Downloader Project <noreply@github.com>",
+      "maintainer": "Gladhwa <noreply@github.com>",
       "synopsis": "Multi-site manga/webtoon downloader with PDF/EPUB/CBZ output",
       "description": "Desktop app for downloading manga, webtoons, and comics from 50+ sites with cross-site search and quality ranking. Builds PDF, EPUB, or CBZ output (with optional Mihon/Komikku-compatible per-chapter CBZs). Bundles Python + Patchright Chromium for VRF-gated sources. Resume-safe by default; configurable per-host concurrency throttling on CDN errors."
     },
@@ -120,8 +120,8 @@
     },
     "publish": {
       "provider": "github",
-      "owner": "zzyil",
-      "repo": "AIO-Webtoon-Downloader"
+      "owner": "akshaytharayal-glitch",
+      "repo": "Gladhwa.fr"
     },
     "directories": {
       "output": "release"

@@ -228,3 +228,111 @@
     line-height: 1.5;
   }
 }
+
+/* ============================================================
+   GLADHWA THEME: cream paper, ink black, antique gold
+   ============================================================ */
+@layer base {
+  :root {
+    --background: 44 45% 95%;
+    --foreground: 40 10% 12%;
+    --card: 45 50% 98%;
+    --card-foreground: 40 10% 12%;
+    --primary: 39 48% 36%;
+    --primary-foreground: 45 50% 98%;
+    --secondary: 42 28% 89%;
+    --secondary-foreground: 40 10% 18%;
+    --muted: 42 28% 91%;
+    --muted-foreground: 40 10% 38%;
+    --accent: 42 34% 87%;
+    --accent-foreground: 40 10% 12%;
+    --border: 40 26% 82%;
+    --input: 40 26% 80%;
+    --ring: 39 48% 40%;
+    --radius: 0.75rem;
+  }
+  .dark {
+    --background: 40 8% 7%;
+    --foreground: 44 30% 91%;
+    --card: 40 8% 11%;
+    --card-foreground: 44 30% 91%;
+    --primary: 41 52% 60%;
+    --primary-foreground: 40 12% 8%;
+    --secondary: 40 8% 16%;
+    --secondary-foreground: 44 25% 85%;
+    --muted: 40 8% 14%;
+    --muted-foreground: 42 12% 62%;
+    --accent: 40 10% 18%;
+    --accent-foreground: 44 30% 91%;
+    --border: 40 14% 21%;
+    --input: 40 14% 23%;
+    --ring: 41 52% 60%;
+  }
+}
+
+@layer utilities {
+  .font-display, .gl-heading { font-family: "Cormorant Garamond", Georgia, serif; }
+  .gl-heading { font-size: 1.35rem; font-weight: 700; line-height: 1.15; }
+
+  .gl-btn { display: inline-flex; align-items: center; gap: .4rem; border-radius: 999px; padding: .5rem 1rem; font-size: .75rem; font-weight: 600;
+    background: linear-gradient(120deg, #b8944f, #ead9a6, #b8944f); background-size: 200% 100%; color: #1c1a15; transition: background-position .6s, transform .2s; }
+  .gl-btn:hover { background-position: 100% 0; transform: translateY(-1px); }
+  .gl-btn-ghost { display: inline-flex; align-items: center; gap: .4rem; border-radius: 999px; padding: .5rem 1rem; font-size: .75rem; font-weight: 600; border: 1px solid hsl(var(--border)); }
+  .gl-btn-ghost:hover:not(:disabled) { background: hsl(var(--primary) / .15); }
+  .gl-btn-ghost:disabled { opacity: .4; }
+  .gl-round { display: inline-flex; width: 2rem; height: 2rem; align-items: center; justify-content: center; border-radius: 999px; transition: background .2s; }
+  .gl-round:hover { background: hsl(var(--primary) / .2); }
+
+  .silk { position: relative; isolation: isolate; }
+  .silk::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s;
+    background: radial-gradient(180px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 236, 180, .35), transparent 65%); }
+  .silk:hover::after { opacity: 1; }
+  .gl-tilt { transition: transform .45s cubic-bezier(.2,.8,.2,1), box-shadow .45s; }
+  .group:hover .gl-tilt { transform: translateY(-6px) rotate(-.6deg); box-shadow: 0 16px 30px rgba(0,0,0,.35); }
+
+  .gl-ring { display: block; width: 3.5rem; height: 3.5rem; border-radius: 999px; padding: 2px;
+    background: conic-gradient(from var(--gl-angle), #8f7338, #ead9a6, #8f7338, #2a261d, #8f7338); animation: gl-spin 5s linear infinite; }
+  .gl-ring-lg { width: 5rem; height: 5rem; }
+  .gl-rank { width: 2.25rem; height: 2.25rem; flex-shrink: 0; display: grid; place-items: center; border-radius: 999px; border: 1px solid hsl(var(--primary));
+    font: 700 1rem "Cormorant Garamond", Georgia, serif; color: hsl(var(--primary)); }
+
+  .gl-noscroll { scrollbar-width: none; }
+  .gl-noscroll::-webkit-scrollbar { display: none; }
+
+  .gl-rise { animation: gl-rise .5s cubic-bezier(.2,.8,.2,1) backwards; }
+  .gl-zoom { animation: gl-zoom .35s cubic-bezier(.2,.9,.3,1.2) backwards; }
+  .gl-menu { animation: gl-zoom .2s ease-out backwards; transform-origin: top right; }
+  .gl-page-next { animation: gl-page-next .45s cubic-bezier(.2,.8,.2,1) backwards; }
+  .gl-page-prev { animation: gl-page-prev .45s cubic-bezier(.2,.8,.2,1) backwards; }
+  .gl-pop { animation: gl-pop .35s ease-out; }
+  .gl-float { animation: gl-float 5s ease-in-out infinite; }
+  .gl-kenburns { animation: gl-kenburns 9s ease-out both; }
+  .gl-shimmer { background: linear-gradient(100deg, hsl(var(--muted)) 30%, hsl(var(--accent)) 50%, hsl(var(--muted)) 70%); background-size: 300% 100%; animation: gl-shimmer 1.4s linear infinite; }
+
+  /* slow silk folds behind the whole app */
+  .gl-silkbg { position: fixed; inset: -20%; pointer-events: none; z-index: -1; opacity: .55; filter: blur(50px);
+    background:
+      radial-gradient(40% 35% at 20% 25%, hsl(var(--primary) / .28), transparent 70%),
+      radial-gradient(35% 45% at 80% 30%, hsl(var(--primary) / .18), transparent 70%),
+      radial-gradient(50% 35% at 55% 85%, hsl(var(--primary) / .22), transparent 70%);
+    animation: gl-silk 18s ease-in-out infinite alternate; }
+  .gl-ripple { position: fixed; z-index: 9999; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 999px; pointer-events: none;
+    border: 1px solid hsl(var(--primary)); background: hsl(var(--primary) / .25); animation: gl-ripple .6s ease-out forwards; }
+}
+
+@property --gl-angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+@keyframes gl-spin { to { --gl-angle: 360deg; } }
+@keyframes gl-rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes gl-zoom { from { opacity: 0; transform: scale(.92); } }
+@keyframes gl-page-next { from { opacity: 0; transform: translateY(28px) scale(.99); } }
+@keyframes gl-page-prev { from { opacity: 0; transform: translateY(-28px) scale(.99); } }
+@keyframes gl-pop { 50% { transform: scale(1.5); } }
+@keyframes gl-float { 50% { transform: translateY(-7px); } }
+@keyframes gl-kenburns { from { transform: scale(1); } to { transform: scale(1.12); } }
+@keyframes gl-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes gl-silk { to { transform: translate3d(6%, -4%, 0) rotate(8deg) scale(1.08); } }
+@keyframes gl-ripple { to { transform: scale(7); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .gl-ring, .gl-rise, .gl-zoom, .gl-menu, .gl-page-next, .gl-page-prev, .gl-pop, .gl-float, .gl-kenburns, .gl-shimmer, .gl-silkbg { animation: none; }
+}

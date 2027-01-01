@@ -1,4 +1,10 @@
-# AIO Webtoon & Light Novel Downloader 📚
+<p align="center"><img src="docs/brand/gladhwa-emblem.png" width="220" alt="Gladhwa logo"></p>
+
+# Gladhwa
+
+Discover top and trending manhwa, save favourites, and download them to read offline.
+
+> Gladhwa is built on [AIO Webtoon Downloader](https://github.com/zzyil/AIO-Webtoon-Downloader) by zzyil and contributors, and stays under the GPLv3 license.
 
 > [!IMPORTANT]
 > **May 2026 update:** cross-site search, multi-source fallback, source-quality ranking, stricter chapter recovery, expanded site handlers, tests, and the Electron desktop app have been integrated.
@@ -8,9 +14,7 @@
 
 The most versatile, feature-rich & customizable tool to download webtoons (manhwa), manga, comics and light novels from [mangataro.org](https://mangataro.org), [mangafire.to](https://mangafire.to), [asuracomic.net](https://asuracomic.net), [weebcentral.com](https://weebcentral.com), [manganato.gg](https://www.manganato.gg), [comix.to](https://comix.to) & many others, and package them into **PDF**, **EPUB**, **CBZ**, or raw chapter bundles—available as a **command-line tool**, the original Tkinter **graphical interface** (`gui.py`), and a full **Electron desktop app** under `UI-source/`. Features include light-novel aware text handling, intelligent image processing, resumable downloads, parallel batch downloading, library auto-update, cross-site search, multi-source fallback, image-quality source ranking, scanlation group prioritization, and optional chapter/file-size splitting.
 
-![AIO Webtoon & Light Novel Downloader Banner](AIO.png)
 
-### [Follow me on 𝕏](https://x.com/listentovv)  
 
 ## 📑 Table of Contents
 
@@ -152,8 +156,8 @@ Notes:
 ### CLI
 
 ```bash
-git clone https://github.com/zzyil/AIO-Webtoon-Downloader.git
-cd AIO-Webtoon-Downloader
+git clone https://github.com/akshaytharayal-glitch/Gladhwa.fr.git
+cd Gladhwa.fr
 python3 -m pip install -r requirements.txt
 python3 -m patchright install chromium    # one-time, for MangaFire/search probes
 ```

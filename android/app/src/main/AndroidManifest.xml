@@ -2,8 +2,7 @@
 <!--
   No `package` attribute — AGP 8 takes it from `namespace` in build.gradle.kts.
 
-  Still no launcher icon of our own (the platform default stands in). Everything
-  else the UI needs now lives here: a DayNight window theme so a cold start does
+  The launcher icon is in res/mipmap-*. Everything else the UI needs lives here: a DayNight window theme so a cold start does
   not flash the wrong shade, and the foreground-service plumbing a multi-minute
   download requires.
 -->
@@ -47,8 +46,8 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@android:drawable/sym_def_app_icon"
-        android:label="AIO Downloader"
+        android:icon="@mipmap/ic_launcher"
+        android:label="Gladhwa"
         android:supportsRtl="true"
         android:theme="@style/Theme.Aio">
 

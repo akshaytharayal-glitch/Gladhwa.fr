@@ -167,6 +167,9 @@ export default function SearchTab({
   // itself (with its own options) once per token, then reports it with
   // onFindSearched(token) so a remount doesn't search again; the banner's
   // ✕ calls onDismissFind. App links any download started meanwhile.
+  // A title picked on Home / Discover: {query, token}, searched once.
+  seed = null,
+  onSeedUsed,
   findFor = null,
   onFindSearched,
   onDismissFind,
@@ -269,6 +272,17 @@ export default function SearchTab({
     onFindSearched?.(findToken);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [findToken, isRunning]);
+
+  const seededFor = useRef(null);
+  useEffect(() => {
+    if (!seed || seededFor.current === seed.token) return;
+    setQuery(seed.query);
+    if (isRunning) return; // searched when the running search ends
+    seededFor.current = seed.token;
+    runSearch(seed.query, opts);
+    onSeedUsed?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seed?.token, isRunning]);
 
   // Auto-focus on mount so users can type immediately when they switch tabs.
   useEffect(() => {

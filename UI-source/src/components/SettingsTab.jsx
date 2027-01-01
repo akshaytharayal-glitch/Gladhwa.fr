@@ -122,7 +122,7 @@ function ManagedBanner({ level }) {
 // Empty placeholders shown only during the brief window before main.js's
 // get-settings IPC resolves. The real per-machine defaults come from
 // main.js (DEV_SCRIPT_PATH / DEV_WORKING_DIR derived from __dirname in dev,
-// or app.getPath("documents")/AIO Downloader in packaged). Used to bake an
+// or app.getPath("documents")/Gladhwa in packaged). Used to bake an
 // absolute path to the original developer's OneDrive folder here, which
 // mkdirSync would silently re-create on any other machine — better to show
 // blank for ~50ms than mislead the user with a stranger's home path.

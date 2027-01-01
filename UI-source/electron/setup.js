@@ -1175,7 +1175,7 @@ class PythonSetup {
         const mod = requestUrl.startsWith("https") ? https : http;
 
         const req = mod.get(requestUrl, {
-          headers: { "User-Agent": "AIO-Downloader-Setup/2.0" },
+          headers: { "User-Agent": "Gladhwa-Setup/2.0" },
         }, (res) => {
           if ([301, 302, 307, 308].includes(res.statusCode) && res.headers.location) {
             res.resume();
