@@ -94,7 +94,7 @@ test_downloads.py
 /_testpages/
 
 # Device-sync cloud handoff folder (plans, CompareManga.zip, library snapshot,
-# session digests). Tracked ONLY on wip/device-sync-handoff, which never goes
+# session digests). Tracked ONLY on wip/device-sync-handoff.  then  which never goes
 # upstream; ignored everywhere else. A branch that carries it must run
 # `git rm -r --cached sync-temp` before it ships.
 /sync-temp/
